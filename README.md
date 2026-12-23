@@ -33,7 +33,7 @@ The menu shows when and why it last paused, so you can tell what happened to the
 
 ## Install
 
-There is no download yet. For now, [build it yourself](#build-it-yourself), move Awake Anyway to your Applications folder and open it.
+Download Awake-Anyway.zip from the [latest release](https://github.com/tastanmert/awake-anyway/releases/latest), unzip it, move Awake Anyway to your Applications folder and open it.
 
 The first time you use lid mode, macOS asks you to allow the app's helper in System Settings > General > Login Items & Extensions. Keep Screen On needs no permission.
 
