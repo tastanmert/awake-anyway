@@ -24,10 +24,11 @@ struct Settings {
         nonmutating set { defaults.set(newValue, forKey: "lockWhenLidCloses") }
     }
 
-    /// Minutes offered in the menu. Never empty, whatever is stored.
+    /// Minutes offered in the menu. An empty selection is saved as such.
     var durations: [Int] {
         get {
-            let stored = defaults.array(forKey: "durations") as? [Int] ?? []
+            guard let stored = defaults.array(forKey: "durations") as? [Int] else { return Durations.defaults }
+            if stored.isEmpty { return [] }
             let usable = Set(stored.filter(Durations.allowed.contains)).sorted()
             return usable.isEmpty ? Durations.defaults : usable
         }

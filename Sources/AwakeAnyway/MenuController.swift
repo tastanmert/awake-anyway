@@ -30,11 +30,13 @@ final class MenuController: NSObject, NSMenuDelegate {
 
     private var status: (MugIcon.Look, String) {
         if engine.policy.lidClosed != nil {
-            engine.helperState == .active ? (.lidded, "Awake, even with the lid closed") : (.paused, "Lid mode is waiting")
+            engine.helperState == .active
+                ? (.lidded, String(localized: "Awake, even with the lid closed"))
+                : (.paused, String(localized: "Lid mode is waiting"))
         } else if engine.policy.screen != nil {
-            (.full, "Screen stays on")
+            (.full, String(localized: "Screen stays on"))
         } else {
-            (.empty, "Your Mac sleeps as usual")
+            (.empty, String(localized: "Your Mac sleeps as usual"))
         }
     }
 
@@ -44,50 +46,69 @@ final class MenuController: NSObject, NSMenuDelegate {
         menu.removeAllItems()
         for line in statusLines { menu.addItem(label(line)) }
         if engine.policy.lidClosed != nil, engine.helperState == .needsApproval {
-            menu.addItem(ActionItem("Allow in System Settings…") { [engine] in engine.openApprovalSettings() })
+            menu.addItem(ActionItem(String(localized: "Allow in System Settings…")) { [engine] in
+                engine.openApprovalSettings()
+            })
         }
         menu.addItem(.separator())
-        menu.addItem(modeItem("Keep Screen On", subtitle: "Until you close the lid", mode: .screen, term: engine.policy.screen))
+        menu.addItem(modeItem(
+            String(localized: "Keep Screen On"), subtitle: String(localized: "Until you close the lid"),
+            mode: .screen, term: engine.policy.screen))
         if Hardware.hasLid {
-            menu.addItem(modeItem("Stay Awake with Lid Closed", subtitle: "Builds, downloads and agents carry on",
-                                  mode: .lidClosed, term: engine.policy.lidClosed))
+            menu.addItem(modeItem(
+                String(localized: "Stay Awake with Lid Closed"),
+                subtitle: String(localized: "Builds, downloads and agents carry on"),
+                mode: .lidClosed, term: engine.policy.lidClosed))
         }
         menu.addItem(.separator())
         menu.addItem(settingsItem())
-        menu.addItem(ActionItem("About Awake Anyway") {
+        menu.addItem(ActionItem(String(localized: "About Awake Anyway")) {
             NSApp.activate()
             NSApp.orderFrontStandardAboutPanel()
         })
-        menu.addItem(ActionItem("Quit Awake Anyway", key: "q") { NSApp.terminate(nil) })
+        menu.addItem(ActionItem(String(localized: "Quit Awake Anyway"), key: "q") { NSApp.terminate(nil) })
     }
 
     private var statusLines: [String] {
         var lines: [String] = []
-        if engine.policy.screen == nil && engine.policy.lidClosed == nil { lines.append("Your Mac sleeps as usual") }
-        if let term = engine.policy.screen { lines.append("Screen on \(describe(term))") }
+        if engine.policy.screen == nil && engine.policy.lidClosed == nil {
+            lines.append(String(localized: "Your Mac sleeps as usual"))
+        }
+        if let term = engine.policy.screen {
+            switch term {
+            case .untilTurnedOff:
+                lines.append(String(localized: "Screen on until you turn it off"))
+            case .until(let end):
+                let time = end.formatted(date: .omitted, time: .shortened)
+                lines.append(String(localized: "Screen on until \(time)"))
+            case .whileAgentsWork:
+                lines.append(String(localized: "Screen on while Claude Code or Codex works"))
+            }
+        }
         if let term = engine.policy.lidClosed {
-            lines.append("Lid mode \(describe(term))")
+            switch term {
+            case .untilTurnedOff:
+                lines.append(String(localized: "Lid mode until you turn it off"))
+            case .until(let end):
+                let time = end.formatted(date: .omitted, time: .shortened)
+                lines.append(String(localized: "Lid mode until \(time)"))
+            case .whileAgentsWork:
+                lines.append(String(localized: "Lid mode while Claude Code or Codex works"))
+            }
             switch (engine.policy.pause, engine.helperState) {
             case (.battery, _):
-                lines.append("Paused until \(engine.policy.batteryFloor + Policy.resumeMargin)% or a charger")
-            case (.heat, _): lines.append("Paused, the Mac got too hot. Open the lid to resume")
-            case (nil, .needsApproval): lines.append("Waiting for your permission")
-            case (nil, .failed(let reason)): lines.append("Not working: \(reason)")
+                let percent = engine.policy.batteryFloor + Policy.resumeMargin
+                lines.append(String(localized: "Paused until \(percent)% or a charger"))
+            case (.heat, _): lines.append(String(localized: "Paused, the Mac got too hot. Open the lid to resume"))
+            case (nil, .needsApproval): lines.append(String(localized: "Waiting for your permission"))
+            case (nil, .failed(let reason)): lines.append(String(localized: "Not working: \(reason)"))
             case (nil, .active), (nil, .idle): break
             }
         }
         if let event = engine.lastEvent {
-            lines.append("\(event.date.formatted(date: .omitted, time: .shortened)): \(event.text)")
+            lines.append(String(localized: "\(event.date.formatted(date: .omitted, time: .shortened)): \(event.text)"))
         }
         return lines
-    }
-
-    private func describe(_ term: Term) -> String {
-        switch term {
-        case .untilTurnedOff: "until you turn it off"
-        case .until(let end): "until \(end.formatted(date: .omitted, time: .shortened))"
-        case .whileAgentsWork: "while Claude Code or Codex works"
-        }
     }
 
     private func modeItem(_ title: String, subtitle: String, mode: Mode, term: Term?) -> NSMenuItem {
@@ -97,14 +118,18 @@ final class MenuController: NSObject, NSMenuDelegate {
         let submenu = NSMenu()
         submenu.autoenablesItems = false
         if term != nil {
-            submenu.addItem(ActionItem("Turn Off") { [engine] in engine.set(mode, to: nil) })
+            submenu.addItem(ActionItem(String(localized: "Turn Off")) { [engine] in engine.set(mode, to: nil) })
             submenu.addItem(.separator())
         }
-        let forever = ActionItem("Until I Turn It Off") { [weak self] in self?.start(mode, .untilTurnedOff) }
+        let forever = ActionItem(String(localized: "Until I Turn It Off")) { [weak self] in
+            self?.start(mode, .untilTurnedOff)
+        }
         forever.state = term == .untilTurnedOff ? .on : .off
         submenu.addItem(forever)
         if mode == .lidClosed {
-            let agents = ActionItem("While Claude Code or Codex Works") { [weak self] in self?.start(mode, .whileAgentsWork) }
+            let agents = ActionItem(String(localized: "While Claude Code or Codex Works")) { [weak self] in
+                self?.start(mode, .whileAgentsWork)
+            }
             agents.state = term == .whileAgentsWork ? .on : .off
             submenu.addItem(agents)
         }
@@ -114,7 +139,7 @@ final class MenuController: NSObject, NSMenuDelegate {
                 self?.start(mode, .until(.now + TimeInterval(minutes * 60)))
             })
         }
-        submenu.addItem(ActionItem("Other…") { [weak self] in self?.startOtherDuration(mode) })
+        submenu.addItem(ActionItem(String(localized: "Other…")) { [weak self] in self?.startOtherDuration(mode) })
         item.submenu = submenu
         return item
     }
@@ -125,75 +150,96 @@ final class MenuController: NSObject, NSMenuDelegate {
     }
 
     private func startOtherDuration(_ mode: Mode) {
-        let title = mode == .screen
-            ? "Keep the screen on for how long?"
-            : "Stay awake with the lid closed for how long?"
-        guard let minutes = durationInput(
-            title: title,
-            message: "For example 45m, 2h or 1h 30m. Up to 24 hours.",
-            confirm: "Start",
-            fieldLabel: "Duration",
-            error: "Enter a duration between 1 minute and 24 hours.",
-            parse: Durations.minutes(from:)
-        ) else { return }
-        start(mode, .until(.now + TimeInterval(minutes * 60)))
+        let alert = NSAlert()
+        alert.messageText = mode == .screen
+            ? String(localized: "Keep the screen on for how long?")
+            : String(localized: "Stay awake with the lid closed for how long?")
+        let startButton = alert.addButton(withTitle: String(localized: "Start"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+
+        let picker = DurationPicker(startButton: startButton)
+        let keepTitle = String(localized: "Keep this time in the menu")
+        let keep = NSButton(checkboxWithTitle: keepTitle, target: nil, action: nil)
+        keep.setAccessibilityLabel(keepTitle)
+
+        let grid = NSGridView(views: [
+            [picker.hours, NSTextField(labelWithString: String(localized: "hours")),
+             picker.minutes, NSTextField(labelWithString: String(localized: "minutes"))],
+            [keep, NSGridCell.emptyContentView, NSGridCell.emptyContentView, NSGridCell.emptyContentView],
+        ])
+        grid.row(at: 1).mergeCells(in: NSRange(location: 0, length: 4))
+        grid.xPlacement = .leading
+        grid.rowSpacing = 8
+        grid.setFrameSize(grid.fittingSize)
+        alert.accessoryView = grid
+
+        NSApp.activate()
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let minutes = picker.totalMinutes
+        guard Durations.allowed.contains(minutes) else { return }
+        let end = Date.now + TimeInterval(minutes * 60)
+        if keep.state == .on {
+            engine.settings.durations = Set(engine.settings.durations).union([minutes]).sorted()
+        }
+        start(mode, .until(end))
     }
 
-    private func editDurations() {
-        let message = "Separate them with commas, for example 30m, 1h, 3h. Leave it empty to go back to the defaults."
-        guard let durations = durationInput(
-            title: "Durations in the menu",
-            message: message,
-            confirm: "Save",
-            fieldLabel: "Menu durations",
-            initial: Durations.text(engine.settings.durations),
-            error: "Enter up to 10 durations between 1 minute and 24 hours.",
-            parse: Durations.list(from:)
-        ) else { return }
-        engine.settings.durations = durations
-    }
+    private func chooseDurations() {
+        let stored = engine.settings.durations
+        let choices = Durations.choices(including: stored)
+        let selected = Set(stored)
+        let boxes = choices.map { minutes in
+            let title = Durations.title(minutes)
+            let box = NSButton(checkboxWithTitle: title, target: nil, action: nil)
+            box.setAccessibilityLabel(title)
+            box.state = selected.contains(minutes) ? .on : .off
+            return box
+        }
+        let rowCount = (boxes.count + 2) / 3
+        let rows: [[NSView]] = (0..<rowCount).map { row in
+            (0..<3).map { column in
+                let index = column * rowCount + row
+                return index < boxes.count ? boxes[index] : NSGridCell.emptyContentView
+            }
+        }
+        let grid = NSGridView(views: rows)
+        grid.xPlacement = .leading
+        grid.columnSpacing = 16
+        let size = grid.fittingSize
+        grid.setFrameSize(size)
 
-    /// Asks again, with what was typed, until the text can be read.
-    private func durationInput<Value>(
-        title: String, message: String, confirm: String, fieldLabel: String, initial: String = "",
-        error: String, parse: (String) -> Value?
-    ) -> Value? {
-        var input = initial
-        var details = message
-        while true {
-            let alert = NSAlert()
-            alert.messageText = title
-            alert.informativeText = details
-            let confirmButton = alert.addButton(withTitle: confirm)
-            alert.addButton(withTitle: "Cancel")
-            let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
-            field.stringValue = input
-            field.setAccessibilityLabel(fieldLabel)
-            // Return confirms. Leaving the field any other way, such as clicking Cancel, must not.
-            field.target = confirmButton
-            field.action = #selector(NSButton.performClick(_:))
-            field.cell?.sendsActionOnEndEditing = false
-            alert.accessoryView = field
-            alert.window.initialFirstResponder = field
-            NSApp.activate()
-            guard alert.runModal() == .alertFirstButtonReturn else { return nil }
-            input = field.stringValue
-            if let value = parse(input) { return value }
-            details = "\(message)\n\n\(error)"
+        let alert = NSAlert()
+        alert.messageText = String(localized: "Times to show in the menu")
+        alert.addButton(withTitle: String(localized: "Save"))
+        alert.addButton(withTitle: String(localized: "Cancel"))
+        if size.height > 300 {
+            let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: size.width + 20, height: 300))
+            scroll.hasVerticalScroller = true
+            scroll.documentView = grid
+            scroll.contentView.scroll(to: NSPoint(x: 0, y: grid.isFlipped ? 0 : size.height - 300))
+            alert.accessoryView = scroll
+        } else {
+            alert.accessoryView = grid
+        }
+
+        NSApp.activate()
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        engine.settings.durations = zip(choices, boxes).compactMap { minutes, box in
+            box.state == .on ? minutes : nil
         }
     }
 
     private func askForApproval() {
         let alert = NSAlert()
-        alert.messageText = "Allow Awake Anyway to ignore the lid"
-        alert.informativeText = """
+        alert.messageText = String(localized: "Allow Awake Anyway to ignore the lid")
+        alert.informativeText = String(localized: """
             Closing the lid puts a Mac to sleep unless a system setting says otherwise, and only an administrator can \
             change that setting. Awake Anyway has a small helper for it.
 
             Turn on Awake Anyway under Login Items & Extensions. macOS asks for this once.
-            """
-        alert.addButton(withTitle: "Open System Settings")
-        alert.addButton(withTitle: "Not Now")
+            """)
+        alert.addButton(withTitle: String(localized: "Open System Settings"))
+        alert.addButton(withTitle: String(localized: "Not Now"))
         NSApp.activate()
         if alert.runModal() == .alertFirstButtonReturn {
             engine.openApprovalSettings()
@@ -203,18 +249,23 @@ final class MenuController: NSObject, NSMenuDelegate {
     }
 
     private func settingsItem() -> NSMenuItem {
-        let item = NSMenuItem(title: "Settings", action: nil, keyEquivalent: "")
+        let item = NSMenuItem(title: String(localized: "Settings"), action: nil, keyEquivalent: "")
         let submenu = NSMenu()
         submenu.autoenablesItems = false
         if Hardware.hasLid {
-            let lock = ActionItem("Lock When the Lid Closes") { [engine] in engine.settings.lockWhenLidCloses.toggle() }
+            let lock = ActionItem(String(localized: "Lock When the Lid Closes")) { [engine] in
+                engine.settings.lockWhenLidCloses.toggle()
+            }
             lock.state = engine.settings.lockWhenLidCloses ? .on : .off
             submenu.addItem(lock)
 
-            let floor = NSMenuItem(title: "Pause Lid Mode on Battery", action: nil, keyEquivalent: "")
+            let floor = NSMenuItem(
+                title: String(localized: "Pause Lid Mode on Battery"), action: nil, keyEquivalent: "")
             let floors = NSMenu()
             for percent in Settings.batteryFloors {
-                let choice = ActionItem("At \(percent)%") { [engine] in engine.setBatteryFloor(percent) }
+                let choice = ActionItem(String(localized: "At \(percent)%")) { [engine] in
+                    engine.setBatteryFloor(percent)
+                }
                 choice.state = percent == engine.settings.batteryFloor ? .on : .off
                 floors.addItem(choice)
             }
@@ -222,12 +273,13 @@ final class MenuController: NSObject, NSMenuDelegate {
             submenu.addItem(floor)
             submenu.addItem(.separator())
         }
-        submenu.addItem(ActionItem("Edit Durations…") { [weak self] in self?.editDurations() })
-        let login = ActionItem("Open at Login") {
+        submenu.addItem(ActionItem(String(localized: "Choose Durations…")) { [weak self] in self?.chooseDurations() })
+        let login = ActionItem(String(localized: "Open at Login")) {
             let app = SMAppService.mainApp
             do {
                 try app.status == .enabled ? app.unregister() : app.register()
             } catch {
+                NSApp.activate()
                 NSAlert(error: error).runModal()
             }
         }
@@ -241,6 +293,35 @@ final class MenuController: NSObject, NSMenuDelegate {
         let item = NSMenuItem(title: text, action: nil, keyEquivalent: "")
         item.isEnabled = false
         return item
+    }
+}
+
+@MainActor
+private final class DurationPicker: NSObject {
+    let hours = NSPopUpButton(frame: .zero, pullsDown: false)
+    let minutes = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let startButton: NSButton
+
+    var totalMinutes: Int { hours.indexOfSelectedItem * 60 + minutes.indexOfSelectedItem * 5 }
+
+    init(startButton: NSButton) {
+        self.startButton = startButton
+        super.init()
+        hours.addItems(withTitles: (0...23).map { $0.formatted() })
+        minutes.addItems(withTitles: stride(from: 0, through: 55, by: 5).map { $0.formatted() })
+        hours.setAccessibilityLabel(String(localized: "Hours"))
+        minutes.setAccessibilityLabel(String(localized: "Minutes"))
+        for popup in [hours, minutes] {
+            popup.target = self
+            popup.action = #selector(updateStartButton)
+        }
+        hours.selectItem(at: 1)
+        minutes.selectItem(at: 0)
+        updateStartButton()
+    }
+
+    @objc private func updateStartButton() {
+        startButton.isEnabled = totalMinutes > 0
     }
 }
 

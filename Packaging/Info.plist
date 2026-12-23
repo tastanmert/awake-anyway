@@ -8,6 +8,13 @@
 	<string>Awake Anyway</string>
 	<key>CFBundleDisplayName</key>
 	<string>Awake Anyway</string>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>tr</string>
+	</array>
 	<key>CFBundleExecutable</key>
 	<string>AwakeAnyway</string>
 	<key>CFBundleIconFile</key>

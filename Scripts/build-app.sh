@@ -33,6 +33,7 @@ mkdir -p $app/Contents/{MacOS,Resources,Library/LaunchDaemons}
 cp $products/AwakeAnyway $products/AwakeAnywayHelper $app/Contents/MacOS/
 cp Packaging/Info.plist $app/Contents/
 cp Packaging/AppIcon.icns $app/Contents/Resources/
+cp -R Packaging/{en,tr}.lproj $app/Contents/Resources/
 cp Packaging/$helper.plist $app/Contents/Library/LaunchDaemons/
 
 if [[ -z $identity ]]; then

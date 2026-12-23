@@ -7,7 +7,7 @@ Awake Anyway is a small macOS menu bar app with two switches:
 - **Keep Screen On** stops the display from dimming and the Mac from dozing off. Close the lid and it sleeps as usual.
 - **Stay Awake with Lid Closed** lets a build, a download or a coding agent finish while the MacBook is shut.
 
-Each one can run until you turn it off or for a set time. Pick your own times for the menu under Settings > Edit Durations, or choose Other to type one just for now. Lid mode can also run for as long as Claude Code or Codex is working.
+Each one can run until you turn it off or for a set time. Pick which times the menu offers under Settings > Choose Durations, or choose Other to set hours and minutes just for now. Lid mode can also run for as long as Claude Code or Codex is working.
 
 <p align="center"><img src="docs/menu.png" width="296" alt="The Awake Anyway menu, with Keep Screen On ticked"></p>
 
@@ -37,7 +37,7 @@ Download the latest version from [Releases](https://github.com/tastanmert/awake-
 
 The first time you use lid mode, macOS asks you to allow the app's helper in System Settings > General > Login Items & Extensions. Keep Screen On needs no permission.
 
-You need macOS 14 or later, on Apple Silicon or Intel.
+You need macOS 14 or later, on Apple Silicon or Intel. The app is in English and Turkish and follows your system language.
 
 To uninstall, quit Awake Anyway and move it to the Trash.
 

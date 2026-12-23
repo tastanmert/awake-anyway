@@ -128,7 +128,9 @@ final class Engine {
 
     private func holdLid() async {
         guard service.status == .enabled else {
-            helperState = service.status == .requiresApproval ? .needsApproval : .failed("The helper is not installed")
+            helperState = service.status == .requiresApproval
+                ? .needsApproval
+                : .failed(String(localized: "The helper is not installed"))
             return
         }
         let grant = await helper.hold()
@@ -137,9 +139,9 @@ final class Engine {
         case .granted, .heldByAnotherTool:
             helperState = .active
         case .failed:
-            helperState = .failed("macOS refused to change the sleep setting")
+            helperState = .failed(String(localized: "macOS refused to change the sleep setting"))
         case nil:
-            helperState = .failed("The helper does not answer")
+            helperState = .failed(String(localized: "The helper does not answer"))
         }
     }
 
@@ -153,14 +155,25 @@ final class Engine {
     }
 
     private func noteChanges(_ plan: Plan, pauseBefore: PauseReason?, battery: Int?) {
-        let percent = battery.map { "\($0)%" } ?? "low"
         if plan.ended.contains(.lidClosed) {
-            note("Lid mode ended")
+            note(String(localized: "Lid mode ended"))
         } else if policy.pause != pauseBefore, policy.lidClosed != nil {
             switch policy.pause {
-            case .battery: note("Paused, battery at \(percent)")
-            case .heat: note("Paused, the Mac got too hot with the lid closed")
-            case nil: note("Resumed, battery at \(percent)")
+            case .battery:
+                let text = if let battery {
+                    String(localized: "Paused, battery at \(battery)%")
+                } else {
+                    String(localized: "Paused, battery is low")
+                }
+                note(text)
+            case .heat: note(String(localized: "Paused, the Mac got too hot with the lid closed"))
+            case nil:
+                let text = if let battery {
+                    String(localized: "Resumed, battery at \(battery)%")
+                } else {
+                    String(localized: "Resumed")
+                }
+                note(text)
             }
         }
     }
