@@ -73,6 +73,7 @@ There are many good ones, and one of them may suit you better:
 
 - [KeepingYouAwake](https://github.com/newmarcel/KeepingYouAwake) if you never close the lid.
 - [Amphetamine](https://apps.apple.com/app/amphetamine/id937984704) for triggers and schedules.
+- [ClamDown](https://github.com/delef/ClamDown) for the same kind of lid mode with fan control on Apple Silicon.
 - [Insomnia](https://github.com/krishhgg/Insomnia) and [Adrafinil](https://github.com/kageroumado/adrafinil) for more agent features, on macOS 26 or later.
 
 ## Build it yourself
