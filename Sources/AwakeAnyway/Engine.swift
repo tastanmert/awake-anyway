@@ -225,6 +225,7 @@ final class Engine {
             Task { await lockIfAlone() }
             update()
         case .closed:
+            dimBuiltInDisplay()
             // Someone unlocked it remotely and left.
             guard Date.now.timeIntervalSince(lastLockCheck) > 30 else { return }
             lastLockCheck = .now
@@ -240,10 +241,10 @@ final class Engine {
     }
 
     /// The panel stays lit when macOS does not notice the lid. Only the backlight goes down, so remote desktop tools
-    /// still get a picture.
+    /// still get a picture. macOS turns it up again by itself, about a second after the lid closed, so this repeats.
     private func dimBuiltInDisplay() {
         guard let brightness = BuiltInDisplay.brightness, brightness > 0.01 else { return }
-        settings.savedBrightness = brightness
+        if settings.savedBrightness == nil { settings.savedBrightness = brightness }
         BuiltInDisplay.setBrightness(0)
     }
 
