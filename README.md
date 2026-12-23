@@ -1,0 +1,93 @@
+<p align="center"><img src="docs/icon.png" width="128" alt=""></p>
+<h1 align="center">Travel Mug</h1>
+<p align="center">Keeps your Mac awake, even with the lid on.</p>
+
+Travel Mug is a small macOS menu bar app with two switches:
+
+- **Keep Screen On** stops the display from dimming and the Mac from dozing off. Close the lid and it sleeps as usual.
+- **Stay Awake with Lid Closed** lets a build, a download or a coding agent finish while the MacBook is shut.
+
+Each one can run until you turn it off or for a set time. Lid mode can also run for as long as Claude Code or Codex is working.
+
+<p align="center"><img src="docs/menu.png" width="296" alt="The Travel Mug menu, with Keep Screen On ticked"></p>
+
+| | In the menu bar |
+| --- | --- |
+| <img src="docs/empty.png" width="36" alt="Empty cup"> | Your Mac sleeps as usual |
+| <img src="docs/full.png" width="36" alt="Steaming cup"> | The screen stays on |
+| <img src="docs/lidded.png" width="36" alt="Cup with a lid"> | Awake, even with the lid closed |
+| <img src="docs/paused.png" width="36" alt="Empty cup with a lid"> | Lid mode is paused, or waiting for your permission |
+
+## What happens when you close the lid
+
+A closed laptop that stays awake can cook in a bag, drain its battery, or sit there unlocked. In lid mode, Travel Mug does the following:
+
+- It locks the Mac and turns the backlight off as the lid closes. If someone unlocks the Mac remotely and leaves, it locks again after five minutes without input. You can turn locking off.
+- On battery it pauses at 30% (or 50, 20 or 10). It resumes when you plug in, or once the battery is 10 points above that limit.
+- If macOS reports serious heat for a full minute with the lid closed, it pauses until you open the lid.
+- When it pauses or its time is up, it puts the Mac to sleep. macOS only sleeps at the moment a lid closes, so lifting the block on a Mac that is already shut would leave it running until the battery is empty.
+- With an external display connected it neither locks nor sleeps, because then a closed lid means you are at a desk.
+- After a restart it is off, whatever you had chosen before.
+
+The menu shows when and why it last paused, so you can tell what happened to the job you left running.
+
+## Install
+
+Download the latest version from [Releases](https://github.com/tastanmert/travel-mug/releases/latest), move Travel Mug to your Applications folder and open it.
+
+The first time you use lid mode, macOS asks you to allow the app's helper in System Settings > General > Login Items & Extensions. Keep Screen On needs no permission.
+
+You need macOS 14 or later, on Apple Silicon or Intel.
+
+To uninstall, quit Travel Mug and move it to the Trash.
+
+## How it works
+
+Keep Screen On is a standard power assertion, the same thing `caffeinate -d` uses.
+
+Assertions cannot override the lid. The one setting that can is `pmset disablesleep`, and it needs root. It also stays in place after the process that set it is gone, so an app that crashes at the wrong time leaves a Mac that never sleeps again. Travel Mug therefore treats it as a lease:
+
+- A small root helper holds the setting. It accepts two requests, *hold* and *release*, and takes no paths, commands or values.
+- The app has to renew the lease every few seconds. If it quits, crashes or hangs, the helper turns sleep back on.
+- The helper leaves a mark on disk before it changes the setting. If the Mac loses power, the next start finds the mark and cleans up.
+- If another tool had already disabled sleep, Travel Mug leaves that setting alone when it finishes.
+- The helper only talks to an app with Travel Mug's identifier that is signed by the same developer. macOS checks this on every connection.
+
+Agent detection looks at the processor time used by `claude` and `codex` processes and everything they started. An agent that waits for a reply uses almost none, so lid mode ends after ten quiet minutes. It reads no transcripts and installs no hooks.
+
+The app makes no network connections. It has no analytics, account or update check.
+
+Two features rely on private macOS calls, because there are no public ones: setting the brightness of the built-in display, and locking the screen. If Apple removes them, those two features stop and the rest carries on.
+
+## If your Mac will not sleep
+
+`pmset -g | grep SleepDisabled` shows the setting. If it says 1 and nothing should be holding it, turn it off by hand:
+
+```sh
+sudo pmset -a disablesleep 0
+```
+
+## Other apps
+
+There are many good ones, and one of them may suit you better:
+
+- [KeepingYouAwake](https://github.com/newmarcel/KeepingYouAwake) if you never close the lid.
+- [Amphetamine](https://apps.apple.com/app/amphetamine/id937984704) for triggers and schedules.
+- [Insomnia](https://github.com/krishhgg/Insomnia) and [Adrafinil](https://github.com/kageroumado/adrafinil) for more agent features, on macOS 26 or later.
+
+## Build it yourself
+
+You need Xcode 26 or later.
+
+```sh
+swift test
+Scripts/build-app.sh
+```
+
+The app ends up in `build/`. Lid mode needs a build signed with a Developer ID or Apple Development certificate, because macOS only installs helpers from signed apps. Without one, only Keep Screen On works.
+
+The decisions live in [`Policy.swift`](Sources/MugCore/Policy.swift) and the lease in [`SleepLease.swift`](Sources/MugCore/SleepLease.swift). Neither touches the system, so both are covered by tests.
+
+## License
+
+[MIT](LICENSE)

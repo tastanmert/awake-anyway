@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>io.github.tastanmert.TravelMug.helper</string>
+	<key>BundleProgram</key>
+	<string>Contents/MacOS/TravelMugHelper</string>
+	<key>AssociatedBundleIdentifiers</key>
+	<string>io.github.tastanmert.TravelMug</string>
+	<key>MachServices</key>
+	<dict>
+		<key>io.github.tastanmert.TravelMug.helper</key>
+		<true/>
+	</dict>
+	<!-- Runs once at startup to undo a setting that a crash or power cut left behind. -->
+	<key>RunAtLoad</key>
+	<true/>
+	<!-- Comes back after a crash for the same reason. A normal exit means that there is nothing to do. -->
+	<key>KeepAlive</key>
+	<dict>
+		<key>SuccessfulExit</key>
+		<false/>
+	</dict>
+</dict>
+</plist>
