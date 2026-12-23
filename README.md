@@ -33,11 +33,11 @@ The menu shows when and why it last paused, so you can tell what happened to the
 
 ## Install
 
-Download the latest version from [Releases](https://github.com/tastanmert/awake-anyway/releases/latest), move Awake Anyway to your Applications folder and open it.
+There is no download yet. For now, [build it yourself](#build-it-yourself), move Awake Anyway to your Applications folder and open it.
 
 The first time you use lid mode, macOS asks you to allow the app's helper in System Settings > General > Login Items & Extensions. Keep Screen On needs no permission.
 
-You need macOS 14 or later, on Apple Silicon or Intel. The app is in English and Turkish and follows your system language.
+You need macOS 14 or later, on Apple Silicon or Intel. So far it has only been tried on Apple Silicon with macOS 27. The app is in English and Turkish and follows your system language.
 
 To uninstall, quit Awake Anyway and move it to the Trash.
 
