@@ -2,15 +2,15 @@
 import PackageDescription
 
 let package = Package(
-    name: "TravelMug",
+    name: "AwakeAnyway",
     platforms: [.macOS(.v14)],
     targets: [
         // Decisions, agent detection, the sleep lease and the XPC contract. No AppKit, so all of it is testable.
-        .target(name: "MugCore"),
+        .target(name: "AwakeCore"),
         // The menu bar app.
-        .executableTarget(name: "TravelMug", dependencies: ["MugCore"]),
+        .executableTarget(name: "AwakeAnyway", dependencies: ["AwakeCore"]),
         // The root helper that flips one power setting.
-        .executableTarget(name: "TravelMugHelper", dependencies: ["MugCore"]),
-        .testTarget(name: "MugCoreTests", dependencies: ["MugCore"]),
+        .executableTarget(name: "AwakeAnywayHelper", dependencies: ["AwakeCore"]),
+        .testTarget(name: "AwakeCoreTests", dependencies: ["AwakeCore"]),
     ]
 )

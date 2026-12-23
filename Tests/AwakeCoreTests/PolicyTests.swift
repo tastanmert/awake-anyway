@@ -1,5 +1,5 @@
 import Foundation
-@testable import MugCore
+@testable import AwakeCore
 import Testing
 
 private let start = Date(timeIntervalSinceReferenceDate: 0)

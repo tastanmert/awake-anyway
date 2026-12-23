@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Builds "build/Travel Mug.app".
+# Builds "build/Awake Anyway.app".
 #
 #   Scripts/build-app.sh                      signs with the first Developer ID or Apple Development certificate
 #   Scripts/build-app.sh --sign "Identity"    signs with the given certificate
@@ -26,11 +26,11 @@ fi
 
 swift build -c release $arches
 products=$(swift build -c release $arches --show-bin-path)
-helper=io.github.tastanmert.TravelMug.helper
-app="build/Travel Mug.app"
-rm -rf "build/Travel Mug.app"
+helper=io.github.tastanmert.AwakeAnyway.helper
+app="build/Awake Anyway.app"
+rm -rf "build/Awake Anyway.app"
 mkdir -p $app/Contents/{MacOS,Resources,Library/LaunchDaemons}
-cp $products/TravelMug $products/TravelMugHelper $app/Contents/MacOS/
+cp $products/AwakeAnyway $products/AwakeAnywayHelper $app/Contents/MacOS/
 cp Packaging/Info.plist $app/Contents/
 cp Packaging/AppIcon.icns $app/Contents/Resources/
 cp Packaging/$helper.plist $app/Contents/Library/LaunchDaemons/
@@ -41,7 +41,7 @@ if [[ -z $identity ]]; then
 fi
 flags=(--force --options runtime --sign $identity)
 [[ $identity == "Developer ID"* ]] && flags+=(--timestamp)
-codesign $flags --identifier $helper $app/Contents/MacOS/TravelMugHelper
+codesign $flags --identifier $helper $app/Contents/MacOS/AwakeAnywayHelper
 codesign $flags $app
 codesign --verify --strict --deep $app
-print "$app ($(lipo -archs $app/Contents/MacOS/TravelMug))"
+print "$app ($(lipo -archs $app/Contents/MacOS/AwakeAnyway))"

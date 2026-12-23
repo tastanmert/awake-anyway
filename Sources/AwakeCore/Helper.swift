@@ -2,8 +2,8 @@ import Foundation
 import Security
 
 public enum MugIdentity {
-    public static let app = "io.github.tastanmert.TravelMug"
-    public static let helper = "io.github.tastanmert.TravelMug.helper"
+    public static let app = "io.github.tastanmert.AwakeAnyway"
+    public static let helper = "io.github.tastanmert.AwakeAnyway.helper"
     public static let helperPlist = helper + ".plist"
 }
 

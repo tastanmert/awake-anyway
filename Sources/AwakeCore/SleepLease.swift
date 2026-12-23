@@ -7,7 +7,7 @@ public protocol SleepSwitch {
     func setSleepDisabled(_ disabled: Bool) -> Bool
 }
 
-/// Remembers, across crashes and restarts, that sleep was disabled by Travel Mug and not by someone else.
+/// Remembers, across crashes and restarts, that sleep was disabled by Awake Anyway and not by someone else.
 public protocol OwnershipMark {
     var exists: Bool { get }
     func write() -> Bool

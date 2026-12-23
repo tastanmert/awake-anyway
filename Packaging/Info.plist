@@ -3,13 +3,13 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleIdentifier</key>
-	<string>io.github.tastanmert.TravelMug</string>
+	<string>io.github.tastanmert.AwakeAnyway</string>
 	<key>CFBundleName</key>
-	<string>Travel Mug</string>
+	<string>Awake Anyway</string>
 	<key>CFBundleDisplayName</key>
-	<string>Travel Mug</string>
+	<string>Awake Anyway</string>
 	<key>CFBundleExecutable</key>
-	<string>TravelMug</string>
+	<string>AwakeAnyway</string>
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
 	<key>CFBundlePackageType</key>

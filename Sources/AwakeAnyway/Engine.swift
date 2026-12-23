@@ -1,6 +1,6 @@
 import AppKit
 import IOKit.pwr_mgt
-import MugCore
+import AwakeCore
 import os
 import ServiceManagement
 

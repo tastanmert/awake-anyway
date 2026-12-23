@@ -1,5 +1,5 @@
 import Foundation
-import MugCore
+import AwakeCore
 import os
 import Testing
 
@@ -160,7 +160,7 @@ struct HelperConnectionTests {
     }
 
     @Test func `an unreachable helper is an answer, not a hang`() async {
-        let app = HelperConnection { NSXPCConnection(machServiceName: "io.github.tastanmert.TravelMug.missing") }
+        let app = HelperConnection { NSXPCConnection(machServiceName: "io.github.tastanmert.AwakeAnyway.missing") }
         #expect(await app.hold() == nil)
         listener.invalidate()
     }

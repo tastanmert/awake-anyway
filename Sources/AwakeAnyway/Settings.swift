@@ -1,4 +1,5 @@
 import Foundation
+import AwakeCore
 
 /// Choices that survive a restart. The lid mode is left out on purpose: a Mac that stays awake in a bag because of a
 /// switch someone flipped last week is the accident this app tries to prevent.
@@ -21,6 +22,16 @@ struct Settings {
     var lockWhenLidCloses: Bool {
         get { defaults.bool(forKey: "lockWhenLidCloses") }
         nonmutating set { defaults.set(newValue, forKey: "lockWhenLidCloses") }
+    }
+
+    /// Minutes offered in the menu. Never empty, whatever is stored.
+    var durations: [Int] {
+        get {
+            let stored = defaults.array(forKey: "durations") as? [Int] ?? []
+            let usable = Set(stored.filter(Durations.allowed.contains)).sorted()
+            return usable.isEmpty ? Durations.defaults : usable
+        }
+        nonmutating set { defaults.set(newValue, forKey: "durations") }
     }
 
     /// Set while the screen was left on until turned off, so that it comes back after a restart.

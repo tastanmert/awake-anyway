@@ -1,5 +1,5 @@
 import Foundation
-@testable import MugCore
+@testable import AwakeCore
 import Testing
 
 struct AgentMonitorTests {

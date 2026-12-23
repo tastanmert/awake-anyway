@@ -2,7 +2,7 @@
 // keeps asking for it, and back on afterwards. It takes no paths, commands or values from the app.
 import Foundation
 import IOKit
-import MugCore
+import AwakeCore
 import os
 
 let log = Logger(subsystem: MugIdentity.helper, category: "helper")

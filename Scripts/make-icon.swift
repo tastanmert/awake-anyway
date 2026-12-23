@@ -37,7 +37,7 @@ func draw(in context: CGContext) {
 }
 
 let output = URL(fileURLWithPath: CommandLine.arguments[1])
-let set = FileManager.default.temporaryDirectory.appendingPathComponent("TravelMug-\(UUID().uuidString).iconset")
+let set = FileManager.default.temporaryDirectory.appendingPathComponent("AwakeAnyway-\(UUID().uuidString).iconset")
 try FileManager.default.createDirectory(at: set, withIntermediateDirectories: true)
 for points in [16, 32, 128, 256, 512] {
     for scale in [1, 2] {

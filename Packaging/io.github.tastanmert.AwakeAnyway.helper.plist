@@ -3,14 +3,14 @@
 <plist version="1.0">
 <dict>
 	<key>Label</key>
-	<string>io.github.tastanmert.TravelMug.helper</string>
+	<string>io.github.tastanmert.AwakeAnyway.helper</string>
 	<key>BundleProgram</key>
-	<string>Contents/MacOS/TravelMugHelper</string>
+	<string>Contents/MacOS/AwakeAnywayHelper</string>
 	<key>AssociatedBundleIdentifiers</key>
-	<string>io.github.tastanmert.TravelMug</string>
+	<string>io.github.tastanmert.AwakeAnyway</string>
 	<key>MachServices</key>
 	<dict>
-		<key>io.github.tastanmert.TravelMug.helper</key>
+		<key>io.github.tastanmert.AwakeAnyway.helper</key>
 		<true/>
 	</dict>
 	<!-- Runs once at startup to undo a setting that a crash or power cut left behind. -->

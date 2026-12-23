@@ -1,5 +1,5 @@
 import AppKit
-import MugCore
+import AwakeCore
 import ServiceManagement
 
 /// The menu bar item. The menu is rebuilt each time it opens, so it never shows stale state.
@@ -54,11 +54,11 @@ final class MenuController: NSObject, NSMenuDelegate {
         }
         menu.addItem(.separator())
         menu.addItem(settingsItem())
-        menu.addItem(ActionItem("About Travel Mug") {
+        menu.addItem(ActionItem("About Awake Anyway") {
             NSApp.activate()
             NSApp.orderFrontStandardAboutPanel()
         })
-        menu.addItem(ActionItem("Quit Travel Mug", key: "q") { NSApp.terminate(nil) })
+        menu.addItem(ActionItem("Quit Awake Anyway", key: "q") { NSApp.terminate(nil) })
     }
 
     private var statusLines: [String] {
@@ -109,9 +109,12 @@ final class MenuController: NSObject, NSMenuDelegate {
             submenu.addItem(agents)
         }
         submenu.addItem(.separator())
-        for (name, hours) in [("30 Minutes", 0.5), ("1 Hour", 1), ("3 Hours", 3), ("8 Hours", 8)] {
-            submenu.addItem(ActionItem(name) { [weak self] in self?.start(mode, .until(.now + hours * 3600)) })
+        for minutes in engine.settings.durations {
+            submenu.addItem(ActionItem(Durations.title(minutes)) { [weak self] in
+                self?.start(mode, .until(.now + TimeInterval(minutes * 60)))
+            })
         }
+        submenu.addItem(ActionItem("Other…") { [weak self] in self?.startOtherDuration(mode) })
         item.submenu = submenu
         return item
     }
@@ -121,14 +124,73 @@ final class MenuController: NSObject, NSMenuDelegate {
         if mode == .lidClosed, engine.helperNeedsApproval { askForApproval() }
     }
 
+    private func startOtherDuration(_ mode: Mode) {
+        let title = mode == .screen
+            ? "Keep the screen on for how long?"
+            : "Stay awake with the lid closed for how long?"
+        guard let minutes = durationInput(
+            title: title,
+            message: "For example 45m, 2h or 1h 30m. Up to 24 hours.",
+            confirm: "Start",
+            fieldLabel: "Duration",
+            error: "Enter a duration between 1 minute and 24 hours.",
+            parse: Durations.minutes(from:)
+        ) else { return }
+        start(mode, .until(.now + TimeInterval(minutes * 60)))
+    }
+
+    private func editDurations() {
+        let message = "Separate them with commas, for example 30m, 1h, 3h. Leave it empty to go back to the defaults."
+        guard let durations = durationInput(
+            title: "Durations in the menu",
+            message: message,
+            confirm: "Save",
+            fieldLabel: "Menu durations",
+            initial: Durations.text(engine.settings.durations),
+            error: "Enter up to 10 durations between 1 minute and 24 hours.",
+            parse: Durations.list(from:)
+        ) else { return }
+        engine.settings.durations = durations
+    }
+
+    /// Asks again, with what was typed, until the text can be read.
+    private func durationInput<Value>(
+        title: String, message: String, confirm: String, fieldLabel: String, initial: String = "",
+        error: String, parse: (String) -> Value?
+    ) -> Value? {
+        var input = initial
+        var details = message
+        while true {
+            let alert = NSAlert()
+            alert.messageText = title
+            alert.informativeText = details
+            let confirmButton = alert.addButton(withTitle: confirm)
+            alert.addButton(withTitle: "Cancel")
+            let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+            field.stringValue = input
+            field.setAccessibilityLabel(fieldLabel)
+            // Return confirms. Leaving the field any other way, such as clicking Cancel, must not.
+            field.target = confirmButton
+            field.action = #selector(NSButton.performClick(_:))
+            field.cell?.sendsActionOnEndEditing = false
+            alert.accessoryView = field
+            alert.window.initialFirstResponder = field
+            NSApp.activate()
+            guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+            input = field.stringValue
+            if let value = parse(input) { return value }
+            details = "\(message)\n\n\(error)"
+        }
+    }
+
     private func askForApproval() {
         let alert = NSAlert()
-        alert.messageText = "Allow Travel Mug to ignore the lid"
+        alert.messageText = "Allow Awake Anyway to ignore the lid"
         alert.informativeText = """
             Closing the lid puts a Mac to sleep unless a system setting says otherwise, and only an administrator can \
-            change that setting. Travel Mug has a small helper for it.
+            change that setting. Awake Anyway has a small helper for it.
 
-            Turn on Travel Mug under Login Items & Extensions. macOS asks for this once.
+            Turn on Awake Anyway under Login Items & Extensions. macOS asks for this once.
             """
         alert.addButton(withTitle: "Open System Settings")
         alert.addButton(withTitle: "Not Now")
@@ -160,6 +222,7 @@ final class MenuController: NSObject, NSMenuDelegate {
             submenu.addItem(floor)
             submenu.addItem(.separator())
         }
+        submenu.addItem(ActionItem("Edit Durations…") { [weak self] in self?.editDurations() })
         let login = ActionItem("Open at Login") {
             let app = SMAppService.mainApp
             do {

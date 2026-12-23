@@ -2,7 +2,7 @@ import AppKit
 import IOKit
 import IOKit.ps
 import IOKit.pwr_mgt
-import MugCore
+import AwakeCore
 
 /// A power assertion that is held while `isHeld` is true. macOS drops it by itself if the app dies.
 @MainActor
