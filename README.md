@@ -25,11 +25,12 @@ A closed laptop that stays awake can cook in a bag, drain its battery, or sit th
 - It locks the Mac and turns the backlight off as the lid closes. If someone unlocks the Mac remotely and leaves, it locks again after five minutes without input. You can turn locking off.
 - On battery it pauses at 30% (or 50, 20 or 10). It resumes when you plug in, or once the battery is 10 points above that limit.
 - If macOS reports serious heat for a full minute with the lid closed, it pauses until you open the lid.
+- If the Mac loses its connection, the app briefly turns Wi-Fi off and back on so macOS can try to reconnect. It tries for up to five minutes.
 - When it pauses or its time is up, it puts the Mac to sleep. macOS only sleeps at the moment a lid closes, so lifting the block on a Mac that is already shut would leave it running until the battery is empty.
 - With an external display connected it neither locks nor sleeps, because then a closed lid means you are at a desk.
-- After a restart it is off, whatever you had chosen before.
+- After a restart lid mode starts off. If automatic start is enabled, agent activity can turn it on again.
 
-The menu shows when and why it last paused, so you can tell what happened to the job you left running.
+The menu shows when and why lid mode last paused. **History** keeps the last 30 events across restarts.
 
 ## Install
 
@@ -53,7 +54,9 @@ Assertions cannot override the lid. The one setting that can is `pmset disablesl
 - If another tool had already disabled sleep, Awake Anyway leaves that setting alone when it finishes.
 - The helper only talks to an app with Awake Anyway's identifier that is signed by the same developer. macOS checks this on every connection.
 
-Agent detection looks at the processor time used by `claude` and `codex` processes and everything they started. An agent that waits for a reply uses almost none, so lid mode ends after ten quiet minutes. It reads no transcripts and installs no hooks.
+Agent detection reads the status Claude Code keeps for each session in `~/.claude/sessions`. It also checks processor time used by Claude Code, Codex and their child processes. Lid mode ends after ten quiet minutes by default. The app reads no transcripts and installs no hooks.
+
+Two lid settings are off by default. **Turn On Lid Mode When Agents Work** starts lid mode when it detects work, but only with the lid open. If you turn lid mode off yourself, it stays off until the agents are done. **Stay Awake 1 Hour for Your Answer** gives you an hour, not ten minutes, when Claude Code stops to ask you something.
 
 The app makes no network connections. It has no analytics, account or update check.
 

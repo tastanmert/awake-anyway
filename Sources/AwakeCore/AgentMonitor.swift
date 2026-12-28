@@ -13,17 +13,16 @@ public struct ProcessUsage: Equatable, Sendable {
         self.cpuSeconds = cpuSeconds
     }
 
-    var isAgent: Bool {
+    var isAgent: Bool { Self.isAgent(path: path) }
+
+    public static func isAgent(path: String) -> Bool {
         let name = path.split(separator: "/").last.map(String.init) ?? path
         // The native Claude Code install names its binary after the version: ~/.local/share/claude/versions/2.1.0
         return name == "claude" || name == "codex" || path.contains("/claude/versions/")
     }
 }
 
-/// Tells whether Claude Code or Codex is working, from the processor time that they and their child processes use.
-///
-/// An agent that waits for a model reply uses almost no processor time, so one quiet sample means nothing. The agents
-/// count as working until a full `quietPeriod` has passed without a busy sample.
+/// Tracks session status and processor time across agent process trees.
 public struct AgentMonitor: Sendable {
     /// Average share of one core, across the whole agent process tree, that counts as working. Open but idle sessions
     /// stay around 0.1.
@@ -32,15 +31,52 @@ public struct AgentMonitor: Sendable {
     public static let quietPeriod: TimeInterval = 10 * 60
 
     private var last: (date: Date, usage: [Int32: Double])?
-    private var lastBusy: Date
+    private var lastBusy: Date?
+    private var waiting: [Int32: Waiting] = [:]
 
-    /// Starts with the benefit of the doubt: a full quiet period from `start`.
-    public init(start: Date) {
+    private struct Waiting: Sendable {
+        let processStart: Date?
+        let changedAt: Date?
+        let firstSeen: Date
+        let since: Date
+    }
+
+    /// A manual start gives agents a full quiet period to begin work.
+    public init(start: Date? = nil) {
         lastBusy = start
     }
 
-    public func isWorking(at now: Date) -> Bool {
-        now.timeIntervalSince(lastBusy) < Self.quietPeriod
+    public mutating func giveQuietPeriod(from now: Date) {
+        lastBusy = now
+    }
+
+    public func isWorking(at now: Date, staysAwakeForAnswers: Bool = false) -> Bool {
+        if let lastBusy, now.timeIntervalSince(lastBusy) < Self.quietPeriod { return true }
+        return staysAwakeForAnswers && waiting.values.contains { now.timeIntervalSince($0.since) < 3_600 }
+    }
+
+    @discardableResult
+    public mutating func recordSessions(_ sessions: [AgentSession], at now: Date) -> Bool {
+        let busy = sessions.contains { $0.status == .busy }
+        if busy { lastBusy = now }
+        var current: [Int32: Waiting] = [:]
+        for session in sessions where session.status == .waiting {
+            let previous = waiting[session.pid].flatMap { $0.processStart == session.processStart ? $0 : nil }
+            if let previous, previous.changedAt == session.changedAt {
+                current[session.pid] = previous
+            } else {
+                let firstSeen = previous?.firstSeen ?? now
+                let since = session.changedAt.flatMap { $0 <= now ? $0 : nil } ?? firstSeen
+                current[session.pid] = Waiting(processStart: session.processStart, changedAt: session.changedAt,
+                                               firstSeen: firstSeen, since: since)
+            }
+        }
+        waiting = current
+        return busy
+    }
+
+    public mutating func discardCPUSample() {
+        last = nil
     }
 
     public func needsSample(at now: Date) -> Bool {
@@ -48,15 +84,18 @@ public struct AgentMonitor: Sendable {
         return now.timeIntervalSince(last.date) >= Self.minimumInterval
     }
 
-    public mutating func record(_ processes: [ProcessUsage], at now: Date) {
+    @discardableResult
+    public mutating func record(_ processes: [ProcessUsage], at now: Date) -> Bool {
         let usage = Self.agentTreeUsage(processes)
         defer { last = (now, usage) }
-        guard let last else { return }
+        guard let last else { return false }
         let elapsed = now.timeIntervalSince(last.date)
-        guard elapsed > 0 else { return }
+        guard elapsed > 0 else { return false }
         // Per process, so that a child that exits does not cancel out the work of the others.
         let used = usage.reduce(0) { $0 + max(0, $1.value - (last.usage[$1.key] ?? 0)) }
-        if used / elapsed >= Self.busyShare { lastBusy = now }
+        let busy = used / elapsed >= Self.busyShare
+        if busy { lastBusy = now }
+        return busy
     }
 
     static func agentTreeUsage(_ processes: [ProcessUsage]) -> [Int32: Double] {

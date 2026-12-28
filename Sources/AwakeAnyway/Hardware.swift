@@ -1,4 +1,5 @@
 import AppKit
+import CoreWLAN
 import IOKit
 import IOKit.ps
 import IOKit.pwr_mgt
@@ -33,6 +34,45 @@ final class PowerAssertion {
 }
 
 enum Hardware {
+    static func wifiIsOn() async -> Bool {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .utility).async {
+                continuation.resume(returning: CWWiFiClient.shared().interface()?.powerOn() == true)
+            }
+        }
+    }
+
+    static func cycleWiFi(prepare: @escaping @MainActor @Sendable () -> Bool) async -> Bool {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .utility).async {
+                guard let wifi = CWWiFiClient.shared().interface(), wifi.powerOn(),
+                      DispatchQueue.main.sync(execute: prepare) else {
+                    continuation.resume(returning: false)
+                    return
+                }
+                if (try? wifi.setPower(false)) != nil { Thread.sleep(forTimeInterval: 2) }
+                continuation.resume(returning: powerOn(wifi))
+            }
+        }
+    }
+
+    static func restoreWiFi() async -> Bool {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.global(qos: .utility).async {
+                guard let wifi = CWWiFiClient.shared().interface() else {
+                    continuation.resume(returning: false)
+                    return
+                }
+                continuation.resume(returning: powerOn(wifi))
+            }
+        }
+    }
+
+    private static func powerOn(_ wifi: CWInterface) -> Bool {
+        if wifi.powerOn() { return true }
+        return (try? wifi.setPower(true)) != nil
+    }
+
     static var hasLid: Bool { lid != .unknown }
 
     static var lid: Lid {
@@ -135,5 +175,35 @@ func runningProcesses() -> [ProcessUsage] {
         return ProcessUsage(id: id, parent: pid_t(info.pbsd.pbi_ppid),
                             path: String(decoding: path.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self),
                             cpuSeconds: Double(ticks) * secondsPerTick)
+    }
+}
+
+/// Read only bounded session files, then check that each still describes the same agent process.
+func runningAgentSessions() -> [AgentSession] {
+    let directory = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/sessions")
+    let files = (try? FileManager.default.contentsOfDirectory(
+        at: directory, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? []
+    let limit = 64 * 1_024
+    var path = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+
+    return files.compactMap { file in
+        guard file.pathExtension == "json" else { return nil }
+        let fd = open(file.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+        guard fd >= 0 else { return nil }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        defer { try? handle.close() }
+        var metadata = stat()
+        guard fstat(fd, &metadata) == 0, metadata.st_mode & S_IFMT == S_IFREG, metadata.st_size <= limit,
+              let data = try? handle.read(upToCount: limit + 1), data.count <= limit,
+              let session = AgentSession.decode(data), let start = session.processStart,
+              proc_pidpath(session.pid, &path, UInt32(path.count)) > 0 else { return nil }
+        let executable = String(decoding: path.prefix { $0 != 0 }.map(UInt8.init(bitPattern:)), as: UTF8.self)
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+        guard ProcessUsage.isAgent(path: executable),
+              proc_pidinfo(session.pid, PROC_PIDTBSDINFO, 0, &info, size) == size,
+              info.pbi_status != SZOMB,
+              abs(Double(info.pbi_start_tvsec) - start.timeIntervalSince1970) <= 2 else { return nil }
+        return session
     }
 }

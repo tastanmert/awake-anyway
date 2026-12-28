@@ -19,6 +19,23 @@ struct Settings {
         nonmutating set { defaults.set(newValue, forKey: "batteryFloor") }
     }
 
+    var startsWithAgents: Bool {
+        get { defaults.bool(forKey: "startsWithAgents") }
+        nonmutating set { defaults.set(newValue, forKey: "startsWithAgents") }
+    }
+
+    var staysAwakeForAnswers: Bool {
+        get { defaults.bool(forKey: "staysAwakeForAnswers") }
+        nonmutating set { defaults.set(newValue, forKey: "staysAwakeForAnswers") }
+    }
+
+    var eventHistory: EventHistory {
+        get { EventHistory(data: defaults.data(forKey: "eventHistory")) }
+        nonmutating set {
+            if let data = try? JSONEncoder().encode(newValue) { defaults.set(data, forKey: "eventHistory") }
+        }
+    }
+
     var lockWhenLidCloses: Bool {
         get { defaults.bool(forKey: "lockWhenLidCloses") }
         nonmutating set { defaults.set(newValue, forKey: "lockWhenLidCloses") }
@@ -45,5 +62,10 @@ struct Settings {
     var savedBrightness: Float? {
         get { defaults.object(forKey: "savedBrightness") as? Float }
         nonmutating set { defaults.set(newValue, forKey: "savedBrightness") }
+    }
+
+    var needsWiFiRestore: Bool {
+        get { defaults.bool(forKey: "needsWiFiRestore") }
+        nonmutating set { defaults.set(newValue, forKey: "needsWiFiRestore") }
     }
 }

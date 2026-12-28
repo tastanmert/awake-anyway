@@ -1,6 +1,7 @@
 import AppKit
 import IOKit.pwr_mgt
 import AwakeCore
+import Network
 import os
 import ServiceManagement
 
@@ -14,15 +15,16 @@ final class Engine {
         case failed(String)
     }
 
-    struct Event {
-        let date: Date
-        let text: String
-    }
-
     let settings: Settings
     private(set) var policy: Policy
-    private(set) var helperState = HelperState.idle
-    private(set) var lastEvent: Event?
+    private(set) var helperState = HelperState.idle {
+        didSet {
+            if helperState != oldValue, case .failed(let reason) = helperState {
+                note(String(localized: "Not working: \(reason)"))
+            }
+        }
+    }
+    private(set) var lastEvent: EventHistory.Event?
     var onChange: () -> Void = {}
 
     private let log = Logger(subsystem: MugIdentity.app, category: "engine")
@@ -33,14 +35,21 @@ final class Engine {
         NSXPCConnection(machServiceName: MugIdentity.helper, options: .privileged)
     }
 
-    private var agents = AgentMonitor(start: .now)
+    private var agents = AgentMonitor()
+    private var autoStart = AutoStart()
     private var anotherToolBlocksSleep = false
     private var lidSeenClosed = false
+    private var lidWasClosedWhileAwake = false
     private var lastLockCheck = Date.distantPast
     private var updateTimer: Timer?
     private var lidTimer: Timer?
-    private var isUpdating = false
+    private let pathMonitor = NWPathMonitor()
+    private var pathIsOnline: Bool?
+    private var reconnector = Reconnector()
+    private var reconnectTimer: Timer?
+    private var updateTask: Task<Void, Never>?
     private var needsAnotherUpdate = false
+    private var isShuttingDown = false
 
     init(settings: Settings) {
         self.settings = settings
@@ -51,19 +60,53 @@ final class Engine {
         workspace.addObserver(self, selector: #selector(macWillSleep), name: NSWorkspace.willSleepNotification, object: nil)
         workspace.addObserver(self, selector: #selector(macDidWake), name: NSWorkspace.didWakeNotification, object: nil)
         if Hardware.lid != .closed { restoreBrightness() }
+        pathMonitor.pathUpdateHandler = { [weak self] path in
+            MainActor.assumeIsolated {
+                guard let self, !self.isShuttingDown else { return }
+                self.pathIsOnline = path.status == .satisfied
+                if self.pathIsOnline == true, self.reconnector.connectionRestored() == .recovered {
+                    self.note(String(localized: "Connection restored"))
+                }
+                self.update()
+            }
+        }
+        pathMonitor.start(queue: .main)
         update()
     }
 
     func set(_ mode: Mode, to term: Term?) {
+        let previous = policy.lidClosed
         policy.set(mode, to: term)
         switch mode {
         case .screen:
             settings.keepsScreenOn = term == .untilTurnedOff
         case .lidClosed:
             lastEvent = nil
-            if term == .whileAgentsWork { agents = AgentMonitor(start: .now) }
-            if term != nil { registerHelper() }
+            if term != nil {
+                autoStart.clearHoldBack()
+                if term == .whileAgentsWork { agents.giveQuietPeriod(from: .now) }
+                registerHelper()
+                record(String(localized: "Lid mode turned on by hand"))
+            } else if previous != nil {
+                autoStart.turnedOffByHand()
+                reconnector = Reconnector()
+                record(String(localized: "Lid mode turned off by hand"))
+            }
         }
+        update()
+    }
+
+    func setStartsWithAgents(_ enabled: Bool) {
+        settings.startsWithAgents = enabled
+        if enabled {
+            autoStart.clearHoldBack()
+            registerHelper()
+        }
+        update()
+    }
+
+    func setStaysAwakeForAnswers(_ enabled: Bool) {
+        settings.staysAwakeForAnswers = enabled
         update()
     }
 
@@ -75,8 +118,14 @@ final class Engine {
 
     /// Undoes everything before the app quits.
     func shutDown() async {
+        isShuttingDown = true
+        pathMonitor.cancel()
         updateTimer?.invalidate()
         lidTimer?.invalidate()
+        reconnectTimer?.invalidate()
+        // Finish a power cycle before restoring Wi-Fi or releasing the lid.
+        await updateTask?.value
+        await restoreWiFi()
         displayAssertion.isHeld = false
         idleAssertion.isHeld = false
         restoreBrightness()
@@ -86,32 +135,50 @@ final class Engine {
     // MARK: - Update loop
 
     func update() {
+        guard !isShuttingDown else { return }
         // An update waits for the helper. Changes that come in meanwhile are picked up by one more round.
-        guard !isUpdating else {
+        guard updateTask == nil else {
             needsAnotherUpdate = true
             return
         }
-        isUpdating = true
-        Task {
+        updateTask = Task {
             repeat {
                 needsAnotherUpdate = false
                 await runUpdate()
-            } while needsAnotherUpdate
-            isUpdating = false
+            } while needsAnotherUpdate && !isShuttingDown
+            updateTask = nil
         }
     }
 
     private func runUpdate() async {
         let now = Date.now
-        if policy.lidClosed == .whileAgentsWork, agents.needsSample(at: now) {
-            agents.record(runningProcesses(), at: now)
+        let automatically = settings.startsWithAgents
+        var busy = false
+        if automatically || policy.lidClosed == .whileAgentsWork {
+            busy = agents.recordSessions(runningAgentSessions(), at: now)
+            if agents.needsSample(at: now) {
+                let cpuBusy = agents.record(runningProcesses(), at: now)
+                busy = busy || cpuBusy
+            }
+        } else {
+            agents = AgentMonitor()
+        }
+        let working = agents.isWorking(at: now, staysAwakeForAnswers: settings.staysAwakeForAnswers)
+        let helperEnabled = automatically && service.status == .enabled
+        let lid = Hardware.lid
+        if autoStart.shouldStart(enabled: automatically && lid == .open, term: policy.lidClosed, now: now,
+                                 busy: busy, working: working, lid: lid, helperEnabled: helperEnabled) {
+            policy.set(.lidClosed, to: .whileAgentsWork)
+            lastEvent = nil
+            record(String(localized: "Lid mode turned on because agents are working"))
         }
         let battery = Hardware.battery
         let pauseBefore = policy.pause
         let plan = policy.update(Readings(
-            now: now, batteryPercent: battery.percent, power: battery.power, lid: Hardware.lid,
-            isHot: Hardware.isHot, agentsAreWorking: agents.isWorking(at: now)))
+            now: now, batteryPercent: battery.percent, power: battery.power, lid: lid,
+            isHot: Hardware.isHot, agentsAreWorking: working))
         noteChanges(plan, pauseBefore: pauseBefore, battery: battery.percent)
+        if !plan.ignoreLid { reconnector = Reconnector() }
 
         displayAssertion.isHeld = plan.keepDisplayOn
         idleAssertion.isHeld = plan.ignoreLid
@@ -120,6 +187,9 @@ final class Engine {
         } else {
             await letGoOfLid()
         }
+        guard !isShuttingDown else { return }
+        await updateWiFi(ignoringLid: plan.ignoreLid)
+        guard !isShuttingDown else { return }
         scheduleTimers(ignoringLid: plan.ignoreLid)
         onChange()
 
@@ -179,13 +249,22 @@ final class Engine {
     }
 
     private func note(_ text: String) {
-        lastEvent = Event(date: .now, text: text)
+        lastEvent = EventHistory.Event(date: .now, text: text)
+        record(text)
+    }
+
+    private func record(_ text: String) {
+        var history = settings.eventHistory
+        guard history.append(.init(date: .now, text: text)) else { return }
+        settings.eventHistory = history
         log.notice("\(text, privacy: .public)")
     }
 
     private func scheduleTimers(ignoringLid: Bool) {
         // Saved brightness means that the screen is still dark: keep looking for the lid to open.
-        if policy.isIdle && settings.savedBrightness == nil {
+        if Hardware.lid == .open { noticeLidOpened() }
+        if policy.isIdle && !settings.startsWithAgents &&
+            settings.savedBrightness == nil && !settings.needsWiFiRestore {
             updateTimer?.invalidate()
             updateTimer = nil
         } else if updateTimer == nil {
@@ -195,10 +274,60 @@ final class Engine {
             lidTimer?.invalidate()
             lidTimer = nil
             lidSeenClosed = false
-            if Hardware.lid == .open { restoreBrightness() }
         } else if lidTimer == nil {
             lidTimer = repeatingTimer(every: 0.5) { $0.checkLid() }
         }
+    }
+
+    // MARK: - Wi-Fi
+
+    private func updateWiFi(ignoringLid: Bool) async {
+        let restoringWiFi = settings.needsWiFiRestore
+        if restoringWiFi { await restoreWiFi() }
+
+        let active = ignoringLid && helperState == .active && policy.lidClosed != nil && policy.pause == nil
+        var wifiIsOn = false
+        if active && pathIsOnline == false && !restoringWiFi { wifiIsOn = await Hardware.wifiIsOn() }
+        guard !isShuttingDown else { return }
+        let lid = Hardware.lid
+        let action = reconnector.update(.init(
+            now: .now, lidModeIsActive: active && policy.lidClosed != nil, isOnline: pathIsOnline != false,
+            wifiIsOn: wifiIsOn, lid: lid, secondsSinceInput: lid == .open ? Hardware.secondsSinceInput : nil))
+        switch action {
+        case .attempt:
+            let nextCheck = reconnector.nextCheck
+            let restored = await Hardware.cycleWiFi {
+                guard !self.isShuttingDown, self.pathIsOnline == false, self.policy.lidClosed != nil,
+                      self.reconnector.nextCheck == nextCheck else { return false }
+                self.settings.needsWiFiRestore = true
+                if self.reconnector.attemptStarted() {
+                    self.note(String(localized: "Connection lost, reconnecting Wi-Fi"))
+                    self.onChange()
+                }
+                return true
+            }
+            if restored { settings.needsWiFiRestore = false }
+        case .recovered:
+            note(String(localized: "Connection restored"))
+        case .gaveUp:
+            note(String(localized: "No connection after 5 minutes"))
+        case .none:
+            break
+        }
+
+        reconnectTimer?.invalidate()
+        reconnectTimer = nil
+        if !isShuttingDown, let nextCheck = reconnector.nextCheck {
+            let timer = Timer(fire: nextCheck, interval: 0, repeats: false) { [weak self] _ in
+                MainActor.assumeIsolated { self?.update() }
+            }
+            reconnectTimer = timer
+            RunLoop.main.add(timer, forMode: .common)
+        }
+    }
+
+    private func restoreWiFi() async {
+        if settings.needsWiFiRestore, await Hardware.restoreWiFi() { settings.needsWiFiRestore = false }
     }
 
     private func repeatingTimer(every interval: TimeInterval, _ action: @escaping @MainActor @Sendable (Engine) -> Void) -> Timer {
@@ -220,7 +349,10 @@ final class Engine {
             break
         case .closed where !lidSeenClosed:
             lidSeenClosed = true
-            log.notice("lid closed, staying awake")
+            if !lidWasClosedWhileAwake {
+                lidWasClosedWhileAwake = true
+                record(String(localized: "Lid closed, staying awake"))
+            }
             dimBuiltInDisplay()
             Task { await lockIfAlone() }
             update()
@@ -231,13 +363,20 @@ final class Engine {
             lastLockCheck = .now
             if let idle = Hardware.secondsSinceInput, idle > 300 { Task { await lockIfAlone() } }
         case .open where lidSeenClosed:
-            lidSeenClosed = false
-            log.notice("lid opened")
-            restoreBrightness()
+            noticeLidOpened()
             update()
         default:
             break
         }
+    }
+
+    private func noticeLidOpened() {
+        lidSeenClosed = false
+        if lidWasClosedWhileAwake {
+            lidWasClosedWhileAwake = false
+            record(String(localized: "Lid opened"))
+        }
+        restoreBrightness()
     }
 
     /// The panel stays lit when macOS does not notice the lid. Only the backlight goes down, so remote desktop tools
@@ -266,8 +405,8 @@ final class Engine {
             return
         }
         // The lid may have opened, or the mode may have been turned back on, while the displays were being checked.
-        guard Hardware.lid == .closed, policy.lidClosed == nil || policy.pause != nil else { return }
-        log.notice("lid is closed and nothing keeps the Mac awake any more: sleeping")
+        guard !isShuttingDown, Hardware.lid == .closed, policy.lidClosed == nil || policy.pause != nil else { return }
+        record(String(localized: "Going to sleep because nothing keeps the Mac awake"))
         await Hardware.sleepNow()
     }
 
@@ -276,6 +415,7 @@ final class Engine {
     }
 
     @objc private func macDidWake() {
+        agents.discardCPUSample()
         update()
     }
 

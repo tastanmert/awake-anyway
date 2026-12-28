@@ -53,4 +53,17 @@
 "Paused, the Mac got too hot with the lid closed" = "Paused, the Mac got too hot with the lid closed";
 "Resumed, battery at %lld%%" = "Resumed, battery at %lld%%";
 "Resumed" = "Resumed";
+"Connection lost, reconnecting Wi-Fi" = "Connection lost, reconnecting Wi-Fi";
+"Connection restored" = "Connection restored";
+"No connection after 5 minutes" = "No connection after 5 minutes";
 "%@: %@" = "%@: %@";
+"History" = "History";
+"Turn On Lid Mode When Agents Work" = "Turn On Lid Mode When Agents Work";
+"Stay Awake 1 Hour for Your Answer" = "Stay Awake 1 Hour for Your Answer";
+"Lid mode starts when Claude Code or Codex works" = "Lid mode starts when Claude Code or Codex works";
+"Lid mode turned on by hand" = "Lid mode turned on by hand";
+"Lid mode turned off by hand" = "Lid mode turned off by hand";
+"Lid mode turned on because agents are working" = "Lid mode turned on because agents are working";
+"Lid closed, staying awake" = "Lid closed, staying awake";
+"Lid opened" = "Lid opened";
+"Going to sleep because nothing keeps the Mac awake" = "Going to sleep because nothing keeps the Mac awake";

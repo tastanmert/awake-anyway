@@ -53,4 +53,17 @@
 "Paused, the Mac got too hot with the lid closed" = "Duraklatıldı, Mac kapak kapalıyken çok ısındı";
 "Resumed, battery at %lld%%" = "Yeniden başladı, pil %%%lld";
 "Resumed" = "Yeniden başladı";
+"Connection lost, reconnecting Wi-Fi" = "Bağlantı kesildi, Wi-Fi yeniden bağlanıyor";
+"Connection restored" = "Bağlantı geri geldi";
+"No connection after 5 minutes" = "5 dakika sonra hâlâ bağlantı yok";
 "%@: %@" = "%@: %@";
+"History" = "Geçmiş";
+"Turn On Lid Mode When Agents Work" = "Ajanlar Çalışınca Kapak Modunu Aç";
+"Stay Awake 1 Hour for Your Answer" = "Yanıtınız İçin 1 Saat Uyanık Kal";
+"Lid mode starts when Claude Code or Codex works" = "Claude Code ya da Codex çalışınca kapak modu açılacak";
+"Lid mode turned on by hand" = "Kapak modu elle açıldı";
+"Lid mode turned off by hand" = "Kapak modu elle kapatıldı";
+"Lid mode turned on because agents are working" = "Ajanlar çalıştığı için kapak modu açıldı";
+"Lid closed, staying awake" = "Kapak kapandı, Mac uyanık kalıyor";
+"Lid opened" = "Kapak açıldı";
+"Going to sleep because nothing keeps the Mac awake" = "Mac'i uyanık tutan bir şey kalmadı, uyuyor";

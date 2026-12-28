@@ -55,4 +55,65 @@ struct AgentMonitorTests {
         #expect(!monitor.needsSample(at: start + 10))
         #expect(monitor.needsSample(at: start + 30))
     }
+
+    @Test func `watching starts quiet and a busy session counts with zero CPU`() {
+        var monitor = AgentMonitor()
+        #expect(!monitor.isWorking(at: start))
+        #expect(monitor.record([], at: start) == false)
+        #expect(monitor.recordSessions([session(.busy)], at: start + 10) == true)
+        #expect(monitor.record([], at: start + 30) == false)
+        #expect(monitor.isWorking(at: start + 609))
+        #expect(!monitor.isWorking(at: start + 610))
+    }
+
+    @Test func `manual start grants the quiet period`() {
+        var monitor = AgentMonitor()
+        monitor.giveQuietPeriod(from: start)
+        #expect(monitor.isWorking(at: start + 599))
+        #expect(!monitor.isWorking(at: start + 600))
+    }
+
+    @Test func `waiting only holds when enabled and expires an hour after the status changed`() {
+        var monitor = AgentMonitor()
+        #expect(monitor.recordSessions([session(.waiting, changedAt: start - 120)], at: start) == false)
+        #expect(!monitor.isWorking(at: start))
+        #expect(monitor.isWorking(at: start + 3_479, staysAwakeForAnswers: true))
+        #expect(!monitor.isWorking(at: start + 3_480, staysAwakeForAnswers: true))
+    }
+
+    @Test("Missing and future timestamps use the original observation", arguments: [nil, 1_800.0] as [Double?])
+    func waitingFallback(offset: Double?) {
+        var monitor = AgentMonitor()
+        let waiting = session(.waiting, changedAt: offset.map { start + $0 })
+        monitor.recordSessions([waiting], at: start)
+        monitor.recordSessions([waiting], at: start + 3_599)
+        #expect(monitor.isWorking(at: start + 3_599, staysAwakeForAnswers: true))
+        #expect(!monitor.isWorking(at: start + 3_600, staysAwakeForAnswers: true))
+    }
+
+    @Test("Answered and gone sessions stop holding", arguments: [true, false])
+    func waitingEnds(answered: Bool) {
+        var monitor = AgentMonitor()
+        monitor.recordSessions([session(.waiting)], at: start)
+        monitor.recordSessions(answered ? [session(.other)] : [], at: start + 10)
+        #expect(!monitor.isWorking(at: start + 10, staysAwakeForAnswers: true))
+    }
+
+    @Test func `wake discards the CPU baseline and the next full sample can count`() {
+        var monitor = AgentMonitor()
+        func usage(_ seconds: Double) -> [ProcessUsage] {
+            [.init(id: 1, parent: 0, path: claude, cpuSeconds: seconds)]
+        }
+        #expect(monitor.record(usage(10), at: start) == false)
+        monitor.discardCPUSample()
+        #expect(monitor.needsSample(at: start + 300))
+        #expect(monitor.record(usage(500), at: start + 300) == false)
+        #expect(!monitor.isWorking(at: start + 300))
+        #expect(monitor.record(usage(505), at: start + 330) == false)
+        #expect(monitor.record(usage(511), at: start + 360) == true)
+    }
+
+    private func session(_ status: AgentSession.Status, changedAt: Date? = nil) -> AgentSession {
+        .init(pid: 42, status: status, changedAt: changedAt, processStart: start - 500)
+    }
 }

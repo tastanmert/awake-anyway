@@ -18,7 +18,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             sender.reply(toApplicationShouldTerminate: true)
         }
         // The helper undoes everything when the connection drops, so a stuck reply must not keep the app open.
-        RunLoop.main.add(Timer(timeInterval: 3, repeats: false) { _ in exit(0) }, forMode: .modalPanel)
+        // Long enough to turn Wi-Fi back on if it is off for a reconnect: nothing else would.
+        RunLoop.main.add(Timer(timeInterval: 10, repeats: false) { _ in exit(0) }, forMode: .modalPanel)
         return .terminateLater
     }
 }

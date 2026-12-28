@@ -61,6 +61,7 @@ final class MenuController: NSObject, NSMenuDelegate {
                 mode: .lidClosed, term: engine.policy.lidClosed))
         }
         menu.addItem(.separator())
+        if let history = historyItem() { menu.addItem(history) }
         menu.addItem(settingsItem())
         menu.addItem(ActionItem(String(localized: "About Awake Anyway")) {
             NSApp.activate()
@@ -105,6 +106,9 @@ final class MenuController: NSObject, NSMenuDelegate {
             case (nil, .active), (nil, .idle): break
             }
         }
+        if Hardware.hasLid, engine.settings.startsWithAgents, engine.policy.lidClosed == nil {
+            lines.append(String(localized: "Lid mode starts when Claude Code or Codex works"))
+        }
         if let event = engine.lastEvent {
             lines.append(String(localized: "\(event.date.formatted(date: .omitted, time: .shortened)): \(event.text)"))
         }
@@ -146,7 +150,9 @@ final class MenuController: NSObject, NSMenuDelegate {
 
     private func start(_ mode: Mode, _ term: Term) {
         engine.set(mode, to: term)
-        if mode == .lidClosed, engine.helperNeedsApproval { askForApproval() }
+        if mode == .lidClosed, engine.helperNeedsApproval {
+            askForApproval { engine.set(.lidClosed, to: nil) }
+        }
     }
 
     private func startOtherDuration(_ mode: Mode) {
@@ -229,7 +235,7 @@ final class MenuController: NSObject, NSMenuDelegate {
         }
     }
 
-    private func askForApproval() {
+    private func askForApproval(onDecline: () -> Void) {
         let alert = NSAlert()
         alert.messageText = String(localized: "Allow Awake Anyway to ignore the lid")
         alert.informativeText = String(localized: """
@@ -244,8 +250,22 @@ final class MenuController: NSObject, NSMenuDelegate {
         if alert.runModal() == .alertFirstButtonReturn {
             engine.openApprovalSettings()
         } else {
-            engine.set(.lidClosed, to: nil)
+            onDecline()
         }
+    }
+
+    private func historyItem() -> NSMenuItem? {
+        let events = engine.settings.eventHistory.events
+        guard !events.isEmpty else { return nil }
+        let item = NSMenuItem(title: String(localized: "History"), action: nil, keyEquivalent: "")
+        let submenu = NSMenu()
+        submenu.autoenablesItems = false
+        for event in events.reversed() {
+            let date = event.date.formatted(date: .abbreviated, time: .shortened)
+            submenu.addItem(label(String(localized: "\(date): \(event.text)")))
+        }
+        item.submenu = submenu
+        return item
     }
 
     private func settingsItem() -> NSMenuItem {
@@ -271,6 +291,23 @@ final class MenuController: NSObject, NSMenuDelegate {
             }
             floor.submenu = floors
             submenu.addItem(floor)
+
+            let auto = ActionItem(String(localized: "Turn On Lid Mode When Agents Work")) { [weak self] in
+                guard let self else { return }
+                let enabled = !engine.settings.startsWithAgents
+                engine.setStartsWithAgents(enabled)
+                if enabled, engine.helperNeedsApproval {
+                    askForApproval { engine.setStartsWithAgents(false) }
+                }
+            }
+            auto.state = engine.settings.startsWithAgents ? .on : .off
+            submenu.addItem(auto)
+
+            let waiting = ActionItem(String(localized: "Stay Awake 1 Hour for Your Answer")) { [engine] in
+                engine.setStaysAwakeForAnswers(!engine.settings.staysAwakeForAnswers)
+            }
+            waiting.state = engine.settings.staysAwakeForAnswers ? .on : .off
+            submenu.addItem(waiting)
             submenu.addItem(.separator())
         }
         submenu.addItem(ActionItem(String(localized: "Choose Durations…")) { [weak self] in self?.chooseDurations() })
