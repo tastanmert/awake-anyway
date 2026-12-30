@@ -34,7 +34,7 @@ final class PhoneSetup: NSObject {
             NSButton(title: String(localized: "New Channel"), target: self, action: #selector(newChannel)),
         ])
         let note = NSTextField(wrappingLabelWithString: String(localized: """
-            Anyone who knows the channel name can read the messages, so they never contain project names or text from your work.
+            Anyone who knows the channel name can read the messages. They contain project and session names only if you turn on Show Session Names.
             """))
         let stack = NSStackView(views: [channel, qr, buttons, result, note])
         stack.orientation = .vertical

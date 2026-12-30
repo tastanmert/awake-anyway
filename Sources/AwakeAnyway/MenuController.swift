@@ -287,6 +287,11 @@ final class MenuController: NSObject, NSMenuDelegate {
             submenu.addItem(choice)
         }
         submenu.addItem(.separator())
+        let names = ActionItem(String(localized: "Show Session Names")) { [engine] in
+            engine.settings.showsSessionNames.toggle()
+        }
+        names.state = engine.settings.showsSessionNames ? .on : .off
+        submenu.addItem(names)
         submenu.addItem(ActionItem(String(localized: "Set Up Phone…")) { [engine] in
             PhoneSetup(engine: engine).show()
         })

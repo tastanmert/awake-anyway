@@ -72,9 +72,13 @@
 "Off" = "Kapalı";
 "Only with the Lid Closed" = "Yalnız Kapak Kapalıyken";
 "Always" = "Her Zaman";
+"Show Session Names" = "Oturum Adlarını Göster";
 "Set Up Phone…" = "Telefonu Ayarla…";
 "Awake Anyway" = "Awake Anyway";
-"The agents are done." = "Ajanların işi bitti.";
+"Claude Code is done." = "Claude Code işini bitirdi.";
+"Codex is done." = "Codex işini bitirdi.";
+"%@: done" = "%@: iş bitti";
+"%@: waiting for your answer" = "%@: yanıtınızı bekliyor";
 "Claude Code is waiting for your answer." = "Claude Code yanıtınızı bekliyor.";
 "Lid mode paused, battery is low." = "Kapak modu durdu, pil azaldı.";
 "Lid mode paused, the Mac got too hot." = "Kapak modu durdu, Mac çok ısındı.";
@@ -90,5 +94,5 @@
 "New Channel" = "Yeni Kanal";
 "Replace this channel?" = "Bu kanal değiştirilsin mi?";
 "Subscribe to the new channel on your phone to keep receiving notifications." = "Bildirim almaya devam etmek için telefonunuzda yeni kanala abone olun.";
-"Anyone who knows the channel name can read the messages, so they never contain project names or text from your work." = "Kanal adını bilen herkes mesajları okuyabilir. Bu yüzden mesajlarda proje adı ya da işinizden bir metin bulunmaz.";
+"Anyone who knows the channel name can read the messages. They contain project and session names only if you turn on Show Session Names." = "Kanal adını bilen herkes mesajları okuyabilir. Proje ve oturum adları yalnız Oturum Adlarını Göster seçeneğini açarsanız gönderilir.";
 "Done" = "Bitti";

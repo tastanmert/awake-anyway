@@ -34,6 +34,11 @@ struct Settings {
         nonmutating set { defaults.set(newValue.rawValue, forKey: "phoneNotifications") }
     }
 
+    var showsSessionNames: Bool {
+        get { defaults.bool(forKey: "showsSessionNames") }
+        nonmutating set { defaults.set(newValue, forKey: "showsSessionNames") }
+    }
+
     var phoneTopic: String? {
         get {
             guard let topic = defaults.string(forKey: "phoneTopic"), PhoneTopic.isValid(topic) else { return nil }

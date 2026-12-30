@@ -72,9 +72,13 @@
 "Off" = "Off";
 "Only with the Lid Closed" = "Only with the Lid Closed";
 "Always" = "Always";
+"Show Session Names" = "Show Session Names";
 "Set Up Phone…" = "Set Up Phone…";
 "Awake Anyway" = "Awake Anyway";
-"The agents are done." = "The agents are done.";
+"Claude Code is done." = "Claude Code is done.";
+"Codex is done." = "Codex is done.";
+"%@: done" = "%@: done";
+"%@: waiting for your answer" = "%@: waiting for your answer";
 "Claude Code is waiting for your answer." = "Claude Code is waiting for your answer.";
 "Lid mode paused, battery is low." = "Lid mode paused, battery is low.";
 "Lid mode paused, the Mac got too hot." = "Lid mode paused, the Mac got too hot.";
@@ -90,5 +94,5 @@
 "New Channel" = "New Channel";
 "Replace this channel?" = "Replace this channel?";
 "Subscribe to the new channel on your phone to keep receiving notifications." = "Subscribe to the new channel on your phone to keep receiving notifications.";
-"Anyone who knows the channel name can read the messages, so they never contain project names or text from your work." = "Anyone who knows the channel name can read the messages, so they never contain project names or text from your work.";
+"Anyone who knows the channel name can read the messages. They contain project and session names only if you turn on Show Session Names." = "Anyone who knows the channel name can read the messages. They contain project and session names only if you turn on Show Session Names.";
 "Done" = "Done";

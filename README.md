@@ -66,9 +66,9 @@ Two features rely on private macOS calls, because there are no public ones: sett
 
 Phone notifications are off by default. To turn them on, choose **Always** or **Only with the Lid Closed** under Settings > Phone Notifications. Install the free ntfy app on your iPhone or Android phone. In **Set Up Phone…**, copy the channel name or scan its QR code, then subscribe on your phone using ntfy.sh as the server. Click **Send Test** to check that the phone receives a notification.
 
-The app can tell you when all agents are done, when Claude Code has waited 15 seconds for an answer, or when low battery or heat pauses lid mode. While Codex stays open, it needs ten quiet minutes before the app considers it done. The app detects builds and downloads only when an agent runs them.
+The app can tell you when each Claude Code session finishes, when Codex finishes, when Claude Code has waited 15 seconds for an answer, or when low battery or heat pauses lid mode. While Codex stays open, or while a Claude Code session has a child agent running, it needs ten quiet minutes before the app considers it done. The app detects builds and downloads only when an agent runs them.
 
-Keep the channel name private. Anyone who knows it can read the messages. The app sends fixed messages without project names or text from your work.
+Keep the channel name private. Anyone who knows it can read the messages. By default the app sends fixed messages without project names or text from your work. If you turn on **Show Session Names** under Settings > Phone Notifications, the project folder name and session name are included and sent through ntfy.sh.
 
 ## If your Mac will not sleep
 

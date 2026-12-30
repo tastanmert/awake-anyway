@@ -30,17 +30,31 @@ public struct AgentMonitor: Sendable {
     public static let minimumInterval: TimeInterval = 30
     public static let quietPeriod: TimeInterval = 10 * 60
 
+    public enum AgentKind: Equatable, Hashable, Sendable {
+        case claude, codex
+    }
+
+    public struct TreeActivity: Equatable, Sendable {
+        public let pid: Int32
+        public let kind: AgentKind
+        public let busy: Bool
+        public let hasOtherAgent: Bool
+
+        public init(pid: Int32, kind: AgentKind, busy: Bool, hasOtherAgent: Bool = false) {
+            self.pid = pid
+            self.kind = kind
+            self.busy = busy
+            self.hasOtherAgent = hasOtherAgent
+        }
+    }
+
     public struct CPUActivity: Equatable, Sendable {
         public let busy: Bool
-        public let codexBusy: Bool
-        public let otherBusy: Bool
-        public let codexRunning: Bool
+        public let trees: [TreeActivity]
 
-        public init(busy: Bool, codexBusy: Bool, otherBusy: Bool, codexRunning: Bool = true) {
-            self.busy = busy
-            self.codexBusy = codexBusy
-            self.otherBusy = otherBusy
-            self.codexRunning = codexRunning
+        public init(busy: Bool? = nil, trees: [TreeActivity]) {
+            self.busy = busy ?? trees.contains(where: \.busy)
+            self.trees = trees
         }
     }
 
@@ -103,26 +117,56 @@ public struct AgentMonitor: Sendable {
         recordActivity(processes, at: now)?.busy ?? false
     }
 
-    public mutating func recordActivity(_ processes: [ProcessUsage], at now: Date) -> CPUActivity? {
-        let codex = Self.treeUsage(processes, roots: processes.filter {
-            $0.path.split(separator: "/").last == "codex"
-        })
-        let usage = Self.agentTreeUsage(processes)
+    public mutating func recordActivity(_ processes: [ProcessUsage], sessionPIDs: Set<Int32> = [],
+                                        at now: Date) -> CPUActivity? {
+        let agentRoots = processes.filter { $0.isAgent || sessionPIDs.contains($0.id) }
+        let usage = Self.treeUsage(processes, roots: agentRoots)
         defer { last = (now, usage) }
         guard let last else { return nil }
         let elapsed = now.timeIntervalSince(last.date)
         guard elapsed > 0 else { return nil }
         // Per process, so that a child that exits does not cancel out the work of the others.
-        var codexUsed = 0.0
-        var otherUsed = 0.0
-        for (pid, seconds) in usage {
-            let delta = max(0, seconds - (last.usage[pid] ?? 0))
-            if codex[pid] != nil { codexUsed += delta } else { otherUsed += delta }
+        let totalUsed = usage.reduce(0.0) { total, item in
+            total + max(0, item.value - (last.usage[item.key] ?? 0))
         }
-        let busy = (codexUsed + otherUsed) / elapsed >= Self.busyShare
+        let busy = totalUsed / elapsed >= Self.busyShare
         if busy { lastBusy = now }
-        return CPUActivity(busy: busy, codexBusy: codexUsed / elapsed >= Self.busyShare,
-                           otherBusy: otherUsed / elapsed >= Self.busyShare, codexRunning: !codex.isEmpty)
+
+        let byID = Dictionary(processes.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let children = Dictionary(grouping: processes, by: \.parent)
+        let roots = agentRoots.filter { process in
+            if sessionPIDs.contains(process.id) { return true }
+            var current = process.parent
+            var seen: Set<Int32> = [process.id]
+            while seen.insert(current).inserted, let ancestor = byID[current] {
+                if ancestor.isAgent || sessionPIDs.contains(ancestor.id) { return false }
+                current = ancestor.parent
+            }
+            return true
+        }
+        let rootIDs = Set(roots.map(\.id))
+        var trees: [TreeActivity] = []
+        trees.reserveCapacity(roots.count)
+        for root in roots {
+            var queue = [root]
+            var seen: Set<Int32> = []
+            var used = 0.0
+            var hasOtherAgent = false
+            while let process = queue.popLast() {
+                if process.id != root.id, rootIDs.contains(process.id) { continue }
+                guard seen.insert(process.id).inserted else { continue }
+                used += max(0, process.cpuSeconds - (last.usage[process.id] ?? 0))
+                if process.id != root.id, process.isAgent { hasOtherAgent = true }
+                queue += children[process.id] ?? []
+            }
+            let kind: AgentKind = sessionPIDs.contains(root.id)
+                ? .claude
+                : (root.path.split(separator: "/").last == "codex" ? .codex : .claude)
+            trees.append(TreeActivity(
+                pid: root.id, kind: kind, busy: used / elapsed >= Self.busyShare, hasOtherAgent: hasOtherAgent))
+        }
+        trees.sort { $0.pid < $1.pid }
+        return CPUActivity(busy: busy, trees: trees)
     }
 
     static func agentTreeUsage(_ processes: [ProcessUsage]) -> [Int32: Double] {

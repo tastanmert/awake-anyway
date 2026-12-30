@@ -38,7 +38,7 @@ final class Engine {
     private var agents = AgentMonitor()
     private var phoneAgents = AgentMonitor()
     private var workTracker = WorkTracker()
-    private let phoneNotifier = PhoneNotifier()
+    private let phoneNotifier: PhoneNotifier
     private var autoStart = AutoStart()
     private var anotherToolBlocksSleep = false
     private var lidSeenClosed = false
@@ -57,6 +57,7 @@ final class Engine {
     init(settings: Settings) {
         self.settings = settings
         policy = Policy(batteryFloor: settings.batteryFloor)
+        phoneNotifier = PhoneNotifier { settings.showsSessionNames }
         phoneNotifier.configure(topic: settings.phoneTopic)
         if settings.keepsScreenOn { policy.set(.screen, to: .untilTurnedOff) }
 
@@ -211,7 +212,8 @@ final class Engine {
         let helperEnabled = automatically && service.status == .enabled
         let lid = Hardware.lid
         if monitorsPhone {
-            let cpu = samplesPhone ? phoneAgents.recordActivity(processes, at: now) : nil
+            let cpu = samplesPhone ? phoneAgents.recordActivity(
+                processes, sessionPIDs: Set(sessions.map(\.pid)), at: now) : nil
             for message in workTracker.update(now: now, sessions: sessions, cpu: cpu) {
                 sendPhoneMessage(message, lid: lid)
             }
