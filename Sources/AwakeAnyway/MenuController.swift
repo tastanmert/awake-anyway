@@ -268,6 +268,32 @@ final class MenuController: NSObject, NSMenuDelegate {
         return item
     }
 
+    private func phoneNotificationsItem() -> NSMenuItem {
+        let item = NSMenuItem(title: String(localized: "Phone Notifications"), action: nil, keyEquivalent: "")
+        let submenu = NSMenu()
+        submenu.autoenablesItems = false
+        for (mode, title) in [
+            (PhoneNotificationMode.off, String(localized: "Off")),
+            (.lidClosed, String(localized: "Only with the Lid Closed")),
+            (.always, String(localized: "Always")),
+        ] where mode != .lidClosed || Hardware.hasLid {
+            let choice = ActionItem(title) { [engine] in
+                let needsSetup = mode != .off && engine.settings.phoneTopic == nil
+                if needsSetup { engine.newPhoneTopic() }
+                engine.setPhoneNotifications(mode)
+                if needsSetup { PhoneSetup(engine: engine).show() }
+            }
+            choice.state = engine.settings.phoneNotifications == mode ? .on : .off
+            submenu.addItem(choice)
+        }
+        submenu.addItem(.separator())
+        submenu.addItem(ActionItem(String(localized: "Set Up Phone…")) { [engine] in
+            PhoneSetup(engine: engine).show()
+        })
+        item.submenu = submenu
+        return item
+    }
+
     private func settingsItem() -> NSMenuItem {
         let item = NSMenuItem(title: String(localized: "Settings"), action: nil, keyEquivalent: "")
         let submenu = NSMenu()
@@ -310,6 +336,7 @@ final class MenuController: NSObject, NSMenuDelegate {
             submenu.addItem(waiting)
             submenu.addItem(.separator())
         }
+        submenu.addItem(phoneNotificationsItem())
         submenu.addItem(ActionItem(String(localized: "Choose Durations…")) { [weak self] in self?.chooseDurations() })
         let login = ActionItem(String(localized: "Open at Login")) {
             let app = SMAppService.mainApp

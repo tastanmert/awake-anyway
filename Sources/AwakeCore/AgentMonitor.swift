@@ -30,6 +30,20 @@ public struct AgentMonitor: Sendable {
     public static let minimumInterval: TimeInterval = 30
     public static let quietPeriod: TimeInterval = 10 * 60
 
+    public struct CPUActivity: Equatable, Sendable {
+        public let busy: Bool
+        public let codexBusy: Bool
+        public let otherBusy: Bool
+        public let codexRunning: Bool
+
+        public init(busy: Bool, codexBusy: Bool, otherBusy: Bool, codexRunning: Bool = true) {
+            self.busy = busy
+            self.codexBusy = codexBusy
+            self.otherBusy = otherBusy
+            self.codexRunning = codexRunning
+        }
+    }
+
     private var last: (date: Date, usage: [Int32: Double])?
     private var lastBusy: Date?
     private var waiting: [Int32: Waiting] = [:]
@@ -86,21 +100,38 @@ public struct AgentMonitor: Sendable {
 
     @discardableResult
     public mutating func record(_ processes: [ProcessUsage], at now: Date) -> Bool {
+        recordActivity(processes, at: now)?.busy ?? false
+    }
+
+    public mutating func recordActivity(_ processes: [ProcessUsage], at now: Date) -> CPUActivity? {
+        let codex = Self.treeUsage(processes, roots: processes.filter {
+            $0.path.split(separator: "/").last == "codex"
+        })
         let usage = Self.agentTreeUsage(processes)
         defer { last = (now, usage) }
-        guard let last else { return false }
+        guard let last else { return nil }
         let elapsed = now.timeIntervalSince(last.date)
-        guard elapsed > 0 else { return false }
+        guard elapsed > 0 else { return nil }
         // Per process, so that a child that exits does not cancel out the work of the others.
-        let used = usage.reduce(0) { $0 + max(0, $1.value - (last.usage[$1.key] ?? 0)) }
-        let busy = used / elapsed >= Self.busyShare
+        var codexUsed = 0.0
+        var otherUsed = 0.0
+        for (pid, seconds) in usage {
+            let delta = max(0, seconds - (last.usage[pid] ?? 0))
+            if codex[pid] != nil { codexUsed += delta } else { otherUsed += delta }
+        }
+        let busy = (codexUsed + otherUsed) / elapsed >= Self.busyShare
         if busy { lastBusy = now }
-        return busy
+        return CPUActivity(busy: busy, codexBusy: codexUsed / elapsed >= Self.busyShare,
+                           otherBusy: otherUsed / elapsed >= Self.busyShare, codexRunning: !codex.isEmpty)
     }
 
     static func agentTreeUsage(_ processes: [ProcessUsage]) -> [Int32: Double] {
+        treeUsage(processes, roots: processes.filter(\.isAgent))
+    }
+
+    private static func treeUsage(_ processes: [ProcessUsage], roots: [ProcessUsage]) -> [Int32: Double] {
         let children = Dictionary(grouping: processes, by: \.parent)
-        var queue = processes.filter(\.isAgent)
+        var queue = roots
         var usage: [Int32: Double] = [:]
         while let process = queue.popLast() {
             guard usage[process.id] == nil else { continue }

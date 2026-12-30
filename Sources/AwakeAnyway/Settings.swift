@@ -29,6 +29,19 @@ struct Settings {
         nonmutating set { defaults.set(newValue, forKey: "staysAwakeForAnswers") }
     }
 
+    var phoneNotifications: PhoneNotificationMode {
+        get { defaults.string(forKey: "phoneNotifications").flatMap(PhoneNotificationMode.init(rawValue:)) ?? .off }
+        nonmutating set { defaults.set(newValue.rawValue, forKey: "phoneNotifications") }
+    }
+
+    var phoneTopic: String? {
+        get {
+            guard let topic = defaults.string(forKey: "phoneTopic"), PhoneTopic.isValid(topic) else { return nil }
+            return topic
+        }
+        nonmutating set { defaults.set(newValue, forKey: "phoneTopic") }
+    }
+
     var eventHistory: EventHistory {
         get { EventHistory(data: defaults.data(forKey: "eventHistory")) }
         nonmutating set {

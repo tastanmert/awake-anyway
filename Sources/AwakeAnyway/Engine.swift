@@ -36,6 +36,9 @@ final class Engine {
     }
 
     private var agents = AgentMonitor()
+    private var phoneAgents = AgentMonitor()
+    private var workTracker = WorkTracker()
+    private let phoneNotifier = PhoneNotifier()
     private var autoStart = AutoStart()
     private var anotherToolBlocksSleep = false
     private var lidSeenClosed = false
@@ -54,6 +57,7 @@ final class Engine {
     init(settings: Settings) {
         self.settings = settings
         policy = Policy(batteryFloor: settings.batteryFloor)
+        phoneNotifier.configure(topic: settings.phoneTopic)
         if settings.keepsScreenOn { policy.set(.screen, to: .untilTurnedOff) }
 
         let workspace = NSWorkspace.shared.notificationCenter
@@ -64,6 +68,7 @@ final class Engine {
             MainActor.assumeIsolated {
                 guard let self, !self.isShuttingDown else { return }
                 self.pathIsOnline = path.status == .satisfied
+                self.phoneNotifier.pathChanged(isOnline: path.status == .satisfied)
                 if self.pathIsOnline == true, self.reconnector.connectionRestored() == .recovered {
                     self.note(String(localized: "Connection restored"))
                 }
@@ -110,6 +115,38 @@ final class Engine {
         update()
     }
 
+    func setPhoneNotifications(_ mode: PhoneNotificationMode) {
+        guard settings.phoneNotifications != mode else { return }
+        settings.phoneNotifications = mode
+        if mode == .off {
+            phoneNotifier.clear()
+            phoneAgents = AgentMonitor()
+            workTracker = WorkTracker()
+        }
+        update()
+    }
+
+    @discardableResult
+    func newPhoneTopic() -> String {
+        let topic = PhoneTopic.generate()
+        settings.phoneTopic = topic
+        phoneNotifier.configure(topic: topic)
+        return topic
+    }
+
+    func sendPhoneTest(result: @escaping (Bool) -> Void) {
+        guard !isShuttingDown else {
+            result(false)
+            return
+        }
+        phoneNotifier.enqueue(.test, result: result)
+    }
+
+    private func sendPhoneMessage(_ message: PhoneMessage, lid: Lid) {
+        guard settings.phoneNotifications.allowsSending(lidClosed: lid == .closed) else { return }
+        phoneNotifier.enqueue(message)
+    }
+
     func setBatteryFloor(_ percent: Int) {
         settings.batteryFloor = percent
         policy.batteryFloor = percent
@@ -119,6 +156,7 @@ final class Engine {
     /// Undoes everything before the app quits.
     func shutDown() async {
         isShuttingDown = true
+        phoneNotifier.clear()
         pathMonitor.cancel()
         updateTimer?.invalidate()
         lidTimer?.invalidate()
@@ -153,11 +191,17 @@ final class Engine {
     private func runUpdate() async {
         let now = Date.now
         let automatically = settings.startsWithAgents
+        let monitorsPolicy = automatically || policy.lidClosed == .whileAgentsWork
+        let monitorsPhone = settings.phoneNotifications != .off
+        let sessions = monitorsPolicy || monitorsPhone ? runningAgentSessions() : []
+        let samplesPolicy = monitorsPolicy && agents.needsSample(at: now)
+        let samplesPhone = monitorsPhone && phoneAgents.needsSample(at: now)
+        let processes = samplesPolicy || samplesPhone ? runningProcesses() : []
         var busy = false
-        if automatically || policy.lidClosed == .whileAgentsWork {
-            busy = agents.recordSessions(runningAgentSessions(), at: now)
-            if agents.needsSample(at: now) {
-                let cpuBusy = agents.record(runningProcesses(), at: now)
+        if monitorsPolicy {
+            busy = agents.recordSessions(sessions, at: now)
+            if samplesPolicy {
+                let cpuBusy = agents.record(processes, at: now)
                 busy = busy || cpuBusy
             }
         } else {
@@ -166,6 +210,12 @@ final class Engine {
         let working = agents.isWorking(at: now, staysAwakeForAnswers: settings.staysAwakeForAnswers)
         let helperEnabled = automatically && service.status == .enabled
         let lid = Hardware.lid
+        if monitorsPhone {
+            let cpu = samplesPhone ? phoneAgents.recordActivity(processes, at: now) : nil
+            for message in workTracker.update(now: now, sessions: sessions, cpu: cpu) {
+                sendPhoneMessage(message, lid: lid)
+            }
+        }
         if autoStart.shouldStart(enabled: automatically && lid == .open, term: policy.lidClosed, now: now,
                                  busy: busy, working: working, lid: lid, helperEnabled: helperEnabled) {
             policy.set(.lidClosed, to: .whileAgentsWork)
@@ -174,10 +224,14 @@ final class Engine {
         }
         let battery = Hardware.battery
         let pauseBefore = policy.pause
+        let endsWithAgents = policy.lidClosed == .whileAgentsWork
         let plan = policy.update(Readings(
             now: now, batteryPercent: battery.percent, power: battery.power, lid: lid,
             isHot: Hardware.isHot, agentsAreWorking: working))
-        noteChanges(plan, pauseBefore: pauseBefore, battery: battery.percent)
+        noteChanges(plan, pauseBefore: pauseBefore, battery: battery.percent, lid: lid)
+        if monitorsPhone, endsWithAgents, plan.ended.contains(.lidClosed) {
+            for message in workTracker.agentsWentQuiet() { sendPhoneMessage(message, lid: lid) }
+        }
         if !plan.ignoreLid { reconnector = Reconnector() }
 
         displayAssertion.isHeld = plan.keepDisplayOn
@@ -224,7 +278,7 @@ final class Engine {
         helperState = .idle
     }
 
-    private func noteChanges(_ plan: Plan, pauseBefore: PauseReason?, battery: Int?) {
+    private func noteChanges(_ plan: Plan, pauseBefore: PauseReason?, battery: Int?, lid: Lid) {
         if plan.ended.contains(.lidClosed) {
             note(String(localized: "Lid mode ended"))
         } else if policy.pause != pauseBefore, policy.lidClosed != nil {
@@ -236,7 +290,10 @@ final class Engine {
                     String(localized: "Paused, battery is low")
                 }
                 note(text)
-            case .heat: note(String(localized: "Paused, the Mac got too hot with the lid closed"))
+                sendPhoneMessage(.pausedBattery, lid: lid)
+            case .heat:
+                note(String(localized: "Paused, the Mac got too hot with the lid closed"))
+                sendPhoneMessage(.pausedHeat, lid: lid)
             case nil:
                 let text = if let battery {
                     String(localized: "Resumed, battery at \(battery)%")
@@ -263,7 +320,7 @@ final class Engine {
     private func scheduleTimers(ignoringLid: Bool) {
         // Saved brightness means that the screen is still dark: keep looking for the lid to open.
         if Hardware.lid == .open { noticeLidOpened() }
-        if policy.isIdle && !settings.startsWithAgents &&
+        if policy.isIdle && !settings.startsWithAgents && settings.phoneNotifications == .off &&
             settings.savedBrightness == nil && !settings.needsWiFiRestore {
             updateTimer?.invalidate()
             updateTimer = nil
@@ -404,8 +461,13 @@ final class Engine {
             policy.forgetOwedSleep()
             return
         }
-        // The lid may have opened, or the mode may have been turned back on, while the displays were being checked.
-        guard !isShuttingDown, Hardware.lid == .closed, policy.lidClosed == nil || policy.pause != nil else { return }
+        await phoneNotifier.flush(timeout: .seconds(10))
+        guard await !Hardware.hasExternalDisplay() else {
+            policy.forgetOwedSleep()
+            return
+        }
+        guard !isShuttingDown, policy.owesSleep, Hardware.lid == .closed,
+              policy.lidClosed == nil || policy.pause != nil else { return }
         record(String(localized: "Going to sleep because nothing keeps the Mac awake"))
         await Hardware.sleepNow()
     }
@@ -416,6 +478,7 @@ final class Engine {
 
     @objc private func macDidWake() {
         agents.discardCPUSample()
+        phoneAgents.discardCPUSample()
         update()
     }
 

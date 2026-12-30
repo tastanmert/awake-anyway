@@ -58,9 +58,17 @@ Agent detection reads the status Claude Code keeps for each session in `~/.claud
 
 Two lid settings are off by default. **Turn On Lid Mode When Agents Work** starts lid mode when it detects work, but only with the lid open. If you turn lid mode off yourself, it stays off until the agents are done. **Stay Awake 1 Hour for Your Answer** gives you an hour, not ten minutes, when Claude Code stops to ask you something.
 
-The app makes no network connections. It has no analytics, account or update check.
+The app has no analytics, account or update check. It makes no network connections while phone notifications are off, except when you ask it to send a test. Phone notifications send the short messages described below to ntfy.sh, a third-party service that sees your IP address and channel name.
 
 Two features rely on private macOS calls, because there are no public ones: setting the brightness of the built-in display, and locking the screen. If Apple removes them, those two features stop and the rest carries on.
+
+## Phone notifications
+
+Phone notifications are off by default. To turn them on, choose **Always** or **Only with the Lid Closed** under Settings > Phone Notifications. Install the free ntfy app on your iPhone or Android phone. In **Set Up Phone…**, copy the channel name or scan its QR code, then subscribe on your phone using ntfy.sh as the server. Click **Send Test** to check that the phone receives a notification.
+
+The app can tell you when all agents are done, when Claude Code has waited 15 seconds for an answer, or when low battery or heat pauses lid mode. While Codex stays open, it needs ten quiet minutes before the app considers it done. The app detects builds and downloads only when an agent runs them.
+
+Keep the channel name private. Anyone who knows it can read the messages. The app sends fixed messages without project names or text from your work.
 
 ## If your Mac will not sleep
 
